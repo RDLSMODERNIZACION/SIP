@@ -492,11 +492,12 @@ export function CertificateFormModal({
       : baseForm.test_rows;
 
     setLoopToleranceOverride(null);
-    setLoopMin("");
-    setLoopMax("");
-    setLoopQuantity("Presión");
-    if (isEdit && detail) {
-      const editForm = detailToForm(detail);
+    const editForm = isEdit && detail ? detailToForm(detail) : null;
+    const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(editForm?.range_value || "");
+    setLoopQuantity(savedLoop?.[1] ?? "Presión");
+    setLoopMin(savedLoop?.[2] ?? "");
+    setLoopMax(savedLoop?.[3] ?? "");
+    if (editForm) {
       setForm({
         ...editForm,
         measurement_unit: editForm.measurement_unit || preferredUnit,
@@ -798,7 +799,6 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
   const [loopQuantity, setLoopQuantity] = useState("Presión");
   const [loopToleranceOverride, setLoopToleranceOverride] = useState<string | null>(null);
   const loopRows = form.sensor_loop_results || [];
-  const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(form.range_value || "");
   const lower = Number(loopMin);
   const upper = Number(loopMax);
   const loopScale = loopMin.trim() && loopMax.trim() && Number.isFinite(lower) && Number.isFinite(upper) && upper > lower;
@@ -807,14 +807,6 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
   const firstTolerance = loopRows[0]?.max_allowed_error;
   const uniformTolerance = firstTolerance != null && loopRows.every((row) => row.max_allowed_error != null && Number(row.max_allowed_error) === Number(firstTolerance));
   const loopTolerance = loopToleranceOverride ?? (loopScale && uniformTolerance ? String(Number((100 * Number(firstTolerance) / span).toPrecision(12))) : "");
-
-  useEffect(() => {
-    if (savedLoop) {
-      setLoopQuantity(savedLoop[1]);
-      setLoopMin(savedLoop[2]);
-      setLoopMax(savedLoop[3]);
-    }
-  }, [form.range_value]);
 
   function calculateLoopRow(row: NonNullable<CertificateCreatePayload["sensor_loop_results"]>[number]) {
     if (!isAutomaticLoopRow(row) || !loopScale) return row;

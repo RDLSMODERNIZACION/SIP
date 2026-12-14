@@ -426,7 +426,7 @@ export function CertificateDetailModal({
               <HydrostaticSection result={hydrostaticResult} />
             ) : null}
 
-            <section className="rounded-2xl border border-slate-200 p-5">
+            {templateType !== "pressure_head_sensor" && <section className="rounded-2xl border border-slate-200 p-5">
               <h4 className="font-bold text-slate-950">Registro de ensayo general</h4>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[720px] text-sm">
@@ -455,7 +455,7 @@ export function CertificateDetailModal({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </section>}
           </div>
 
           <aside className="space-y-5">

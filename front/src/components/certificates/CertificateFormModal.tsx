@@ -491,6 +491,10 @@ export function CertificateFormModal({
         })
       : baseForm.test_rows;
 
+    setLoopToleranceOverride(null);
+    setLoopMin("");
+    setLoopMax("");
+    setLoopQuantity("Presión");
     if (isEdit && detail) {
       const editForm = detailToForm(detail);
       setForm({
@@ -502,9 +506,6 @@ export function CertificateFormModal({
       setCurrentPatternId(String(detail?.patterns?.[1]?.pattern_id || ""));
     } else {
       setCurrentPatternId("");
-      setLoopMin("");
-      setLoopMax("");
-      setLoopQuantity("Presión");
       setForm({
         ...baseForm,
         client_id: c[0]?.id || "",
@@ -795,12 +796,17 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
   const [loopMin, setLoopMin] = useState("");
   const [loopMax, setLoopMax] = useState("");
   const [loopQuantity, setLoopQuantity] = useState("Presión");
+  const [loopToleranceOverride, setLoopToleranceOverride] = useState<string | null>(null);
   const loopRows = form.sensor_loop_results || [];
   const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(form.range_value || "");
   const lower = Number(loopMin);
   const upper = Number(loopMax);
   const loopScale = loopMin.trim() && loopMax.trim() && Number.isFinite(lower) && Number.isFinite(upper) && upper > lower;
   const isAutomaticLoopRow = (row: { observations?: string }) => row.observations === "Punto de lazo 4–20 mA";
+  const span = upper - lower;
+  const firstTolerance = loopRows[0]?.max_allowed_error;
+  const uniformTolerance = firstTolerance != null && loopRows.every((row) => row.max_allowed_error != null && Number(row.max_allowed_error) === Number(firstTolerance));
+  const loopTolerance = loopToleranceOverride ?? (loopScale && uniformTolerance ? String(Number((100 * Number(firstTolerance) / span).toPrecision(12))) : "");
 
   useEffect(() => {
     if (savedLoop) {
@@ -820,13 +826,16 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
     const error = expected == null || measured == null ? null : (measured - expected) * span / 16;
     const rounded = (value: number | null) => value == null ? null : Number(value.toPrecision(12));
     const calculatedError = rounded(error);
-    const tolerance = row.max_allowed_error;
+    const tolerance = loopToleranceOverride === null
+      ? row.max_allowed_error
+      : loopToleranceOverride.trim() === "" ? null : rounded(Number(loopToleranceOverride) * span / 100);
     const displayError = reference == null || row.display_reading == null ? null : row.display_reading - reference;
     return {
       ...row,
       expected_signal: rounded(expected),
       equivalent: rounded(equivalent),
       error_value: calculatedError,
+      max_allowed_error: tolerance,
       error_percent: rounded(error == null ? null : 100 * error / span),
       display_error: rounded(displayError),
       result: calculatedError == null || tolerance == null || tolerance < 0 ? "" : Math.abs(calculatedError) <= tolerance ? "Cumple" : "No cumple",
@@ -857,6 +866,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
           row_order: index + 10,
           pressure_applied: row.pressure_applied,
           signal_unit: "mA",
+          max_allowed_error: row.max_allowed_error ?? null,
           observations: "Punto de lazo 4–20 mA",
         }))],
       };
@@ -1243,6 +1253,9 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Valor a 4 mA"><input className={inputClass} type="number" step="any" value={loopMin} onChange={(e) => setLoopMin(e.target.value)} /></Field>
               <Field label="Valor a 20 mA"><input className={inputClass} type="number" step="any" value={loopMax} onChange={(e) => setLoopMax(e.target.value)} /></Field>
+              <Field label="Tolerancia general (% del span)">
+                <input className={inputClass} type="number" min="0" step="any" value={loopTolerance} disabled={!loopScale} onChange={(e) => setLoopToleranceOverride(e.target.value)} />
+              </Field>
               <Field label="Magnitud"><select className={inputClass} value={loopQuantity} onChange={(e) => setLoopQuantity(e.target.value)}><option>Presión</option><option>Nivel</option></select></Field>
               <Field label="Medidor de corriente"><select className={inputClass} value={currentPatternId} onChange={(e) => setCurrentPatternId(e.target.value)}>
                 <option value="">Seleccionar</option>
@@ -1254,7 +1267,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full min-w-[1120px] text-sm">
                 <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <tr>{["Ciclo", "Punto nominal", loopQuantity + " de referencia", "Esperada (mA)", "Medida (mA)", "Equivalente", "Pantalla", "Error de pantalla", "Error de salida", "Error (% del span)", "Tolerancia (unidad de referencia)", "Resultado"].map((label) => <th key={label} scope="col" className="p-3">{label}</th>)}</tr>
+                  <tr>{["Ciclo", "Punto nominal", loopQuantity + " de referencia", "Esperada (mA)", "Medida (mA)", "Equivalente", "Pantalla", "Error de pantalla", "Error de salida", "Error (% del span)", "Resultado"].map((label) => <th key={label} scope="col" className="p-3">{label}</th>)}</tr>
                 </thead>
                 <tbody>{loopRows.map((row, index) => {
                   const calculated = calculateLoopRow(row);
@@ -1271,10 +1284,9 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
                       ["display_error", "Error de pantalla"],
                       ["error_value", "Error de salida"],
                       ["error_percent", "Error del span"],
-                      ["max_allowed_error", "Tolerancia"],
                     ].map(([key, label]) => {
                       const readOnly = ["equivalent", "display_error", "error_percent"].includes(key) || (automatic && ["expected_signal", "error_value"].includes(key));
-                      return <td key={key} className="p-2"><input aria-label={label + " " + (index + 1)} className={inputClass} type="number" step="any" min={key === "max_allowed_error" ? 0 : undefined} readOnly={readOnly} value={calculated[key] ?? ""} onChange={(e) => updateSensorRow(index, key, e.target.value)} /></td>;
+                      return <td key={key} className="p-2"><input aria-label={label + " " + (index + 1)} className={inputClass} type="number" step="any" readOnly={readOnly} value={calculated[key] ?? ""} onChange={(e) => updateSensorRow(index, key, e.target.value)} /></td>;
                     })}
                     <td className="p-2">{automatic ? (calculated.result || "Sin evaluar") : <input aria-label={"Resultado " + (index + 1)} className={inputClass} value={row.result || ""} onChange={(e) => updateSensorRow(index, "result", e.target.value)} />}</td>
                   </tr>;

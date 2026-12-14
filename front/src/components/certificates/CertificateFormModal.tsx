@@ -156,7 +156,7 @@ function detailToForm(detail: any): CertificateCreatePayload {
     final_comments: c.final_comments || "",
     is_paid: Boolean(c.is_paid),
     payment_notes: c.payment_notes || null,
-    test_rows: (detail?.test_rows?.length ? detail.test_rows : base.test_rows).map((row: any, index: number) => ({
+    test_rows: (c.template_type === "pressure_head_sensor" ? detail?.test_rows || [] : detail?.test_rows?.length ? detail.test_rows : base.test_rows).map((row: any, index: number) => ({
       row_order: Number(row.row_order || index + 1),
       pressure_label: row.pressure_label || `PRESIÓN DE PRUEBA N°${index}`,
       range_value: parseNullableNumber(row.range_value),
@@ -398,6 +398,7 @@ export function CertificateFormModal({
   const [loadingNumber, setLoadingNumber] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedPatternId, setSelectedPatternId] = useState("");
+  const [currentPatternId, setCurrentPatternId] = useState("");
   const [allowHeaderEdit, setAllowHeaderEdit] = useState(false);
   const [form, setForm] = useState<CertificateCreatePayload>(() => defaultForm());
   const isEdit = mode === "edit" && Boolean(certificateId);
@@ -498,7 +499,12 @@ export function CertificateFormModal({
         unit: editForm.unit || preferredUnit,
       });
       setSelectedPatternId(String(detail?.patterns?.[0]?.pattern_id || p[0]?.id || ""));
+      setCurrentPatternId(String(detail?.patterns?.[1]?.pattern_id || ""));
     } else {
+      setCurrentPatternId("");
+      setLoopMin("");
+      setLoopMax("");
+      setLoopQuantity("Presión");
       setForm({
         ...baseForm,
         client_id: c[0]?.id || "",
@@ -688,7 +694,12 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
 
     if (templateCode === "pressure_head_sensor") {
       patch.test_type = "Calibración de lazo eléctrico";
-      patch.sensor_loop_results = [1, 2, 3, 4, 5].map((n) => ({ row_order: n, signal_unit: "mA", result: "" }));
+      if (!isEdit) {
+        patch.test_rows = [];
+        patch.approved_result = null;
+        patch.trial_result = "Sin evaluar";
+      }
+      patch.sensor_loop_results = form.sensor_loop_results?.length ? form.sensor_loop_results : [];
     }
 
     if (templateCode === "relief_valve_set") {
@@ -781,6 +792,77 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
     });
   }
 
+  const [loopMin, setLoopMin] = useState("");
+  const [loopMax, setLoopMax] = useState("");
+  const [loopQuantity, setLoopQuantity] = useState("Presión");
+  const loopRows = form.sensor_loop_results || [];
+  const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(form.range_value || "");
+  const lower = Number(loopMin);
+  const upper = Number(loopMax);
+  const loopScale = loopMin.trim() && loopMax.trim() && Number.isFinite(lower) && Number.isFinite(upper) && upper > lower;
+  const isAutomaticLoopRow = (row: { observations?: string }) => row.observations === "Punto de lazo 4–20 mA";
+
+  useEffect(() => {
+    if (savedLoop) {
+      setLoopQuantity(savedLoop[1]);
+      setLoopMin(savedLoop[2]);
+      setLoopMax(savedLoop[3]);
+    }
+  }, [form.range_value]);
+
+  function calculateLoopRow(row: NonNullable<CertificateCreatePayload["sensor_loop_results"]>[number]) {
+    if (!isAutomaticLoopRow(row) || !loopScale) return row;
+    const span = upper - lower;
+    const reference = row.pattern_reading;
+    const measured = row.measured_signal;
+    const expected = reference == null ? null : 4 + 16 * (reference - lower) / span;
+    const equivalent = measured == null ? null : lower + (measured - 4) * span / 16;
+    const error = expected == null || measured == null ? null : (measured - expected) * span / 16;
+    const rounded = (value: number | null) => value == null ? null : Number(value.toPrecision(12));
+    const calculatedError = rounded(error);
+    const tolerance = row.max_allowed_error;
+    const displayError = reference == null || row.display_reading == null ? null : row.display_reading - reference;
+    return {
+      ...row,
+      expected_signal: rounded(expected),
+      equivalent: rounded(equivalent),
+      error_value: calculatedError,
+      error_percent: rounded(error == null ? null : 100 * error / span),
+      display_error: rounded(displayError),
+      result: calculatedError == null || tolerance == null || tolerance < 0 ? "" : Math.abs(calculatedError) <= tolerance ? "Cumple" : "No cumple",
+    };
+  }
+
+  function generateLoopRows() {
+    if (!loopScale) return;
+    const fractions = [0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0];
+    setForm((prev) => ({
+      ...prev,
+      sensor_loop_results: fractions.map((fraction, index) => ({
+        row_order: index + 1,
+        pressure_applied: Number((lower + fraction * (upper - lower)).toPrecision(12)),
+        signal_unit: "mA",
+        observations: "Punto de lazo 4–20 mA",
+      })),
+    }));
+  }
+
+  function addAfterAdjustmentRows() {
+    setForm((prev) => {
+      const rows = prev.sensor_loop_results || [];
+      if (rows.length !== 9 || !rows.every(isAutomaticLoopRow)) return prev;
+      return {
+        ...prev,
+        sensor_loop_results: [...rows, ...rows.map((row, index) => ({
+          row_order: index + 10,
+          pressure_applied: row.pressure_applied,
+          signal_unit: "mA",
+          observations: "Punto de lazo 4–20 mA",
+        }))],
+      };
+    });
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -800,6 +882,16 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       return;
     }
 
+    const useAutomaticLoop = form.template_type === "pressure_head_sensor" && loopRows.some(isAutomaticLoopRow);
+    if (useAutomaticLoop && !loopScale) {
+      setError("Indicá un rango válido para 4 y 20 mA.");
+      return;
+    }
+
+    const evaluatedRows = useAutomaticLoop ? loopRows.map(calculateLoopRow) : loopRows;
+    const finalRows = useAutomaticLoop ? evaluatedRows.slice(-9) : evaluatedRows;
+    const allPointsComply = finalRows.every((row) => row.result === "Cumple");
+    const anyPointFails = finalRows.some((row) => row.result === "No cumple");
     try {
       setLoading(true);
       const payload = {
@@ -822,7 +914,12 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         type_model: normalizeText(form.type_model),
         brand: normalizeText(form.brand),
         serial_number: normalizeText(form.serial_number),
-        range_value: normalizeText(form.range_value),
+        range_value: useAutomaticLoop ? `Lazo 4–20 mA: ${loopQuantity} [${lower};${upper}]` : normalizeText(form.range_value),
+        sensor_loop_results: useAutomaticLoop ? evaluatedRows : form.sensor_loop_results,
+        ...(useAutomaticLoop ? {
+          trial_result: anyPointFails ? "No cumple" : allPointsComply ? "Cumple" : "Sin evaluar",
+          approved_result: allPointsComply,
+        } : {}),
         unit: normalizeText(form.unit),
         size_value: normalizeText(form.size_value),
         test_type: normalizeText(form.test_type),
@@ -836,7 +933,9 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
           result: normalizeText(row.result),
           observations: normalizeText(row.observations),
         })),
-        pattern_usages: selectedPatternId ? [{ pattern_id: selectedPatternId }] : [],
+        pattern_usages: form.template_type === "pressure_head_sensor"
+          ? Array.from(new Set([selectedPatternId, currentPatternId].filter(Boolean))).map((pattern_id) => ({ pattern_id }))
+          : selectedPatternId ? [{ pattern_id: selectedPatternId }] : [],
       };
       await saveNewCatalogSuggestions(payload);
       if (isEdit && certificateId) {
@@ -976,7 +1075,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
                 ))}
               </select>
             </Field>
-            <Field label="Patrón aplicado">
+            <Field label={form.template_type === "pressure_head_sensor" ? "Patrón de referencia" : "Patrón aplicado"}>
               <select className={requiredInputClass(selectedPatternId)} value={selectedPatternId} onChange={(e) => setSelectedPatternId(e.target.value)}>
                 {patterns.length === 0 ? <option value="">Sin patrón disponible</option> : null}
                 {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} - Serie {p.serial_number}</option>)}
@@ -1091,7 +1190,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
           </div>
         </section>
 
-        <section className="space-y-4">
+        {(form.template_type !== "pressure_head_sensor" || (form.test_rows || []).some((row) => row.range_value != null)) && <section className="space-y-4">
           <h3 className="text-sm font-bold text-slate-900">Registro de ensayo</h3>
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
             <table className="w-full min-w-[860px] text-sm">
@@ -1136,10 +1235,53 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
               </tbody>
             </table>
           </div>
-        </section>
+        </section>}
 
         {form.template_type === "pressure_head_sensor" ? (
-          <section className="space-y-4"><h3 className="text-sm font-bold text-slate-900">Tabla de lazo eléctrico</h3><div className="overflow-x-auto rounded-2xl border border-slate-200"><table className="w-full min-w-[980px] text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Presión</th><th className="p-3">Patrón</th><th className="p-3">Señal esperada</th><th className="p-3">Señal medida</th><th className="p-3">Unidad señal</th><th className="p-3">Lectura pantalla</th><th className="p-3">Error</th><th className="p-3">Resultado</th></tr></thead><tbody>{(form.sensor_loop_results || []).map((row, index) => <tr key={index} className="border-t border-slate-100"><td className="p-2"><input className={inputClass} type="number" value={row.pressure_applied ?? ""} onChange={(e) => updateSensorRow(index,"pressure_applied",e.target.value)} /></td><td className="p-2"><input className={inputClass} type="number" value={row.pattern_reading ?? ""} onChange={(e) => updateSensorRow(index,"pattern_reading",e.target.value)} /></td><td className="p-2"><input className={inputClass} type="number" value={row.expected_signal ?? ""} onChange={(e) => updateSensorRow(index,"expected_signal",e.target.value)} /></td><td className="p-2"><input className={inputClass} type="number" value={row.measured_signal ?? ""} onChange={(e) => updateSensorRow(index,"measured_signal",e.target.value)} /></td><td className="p-2"><input className={inputClass} value={row.signal_unit || "mA"} onChange={(e) => updateSensorRow(index,"signal_unit",e.target.value)} /></td><td className="p-2"><input className={inputClass} type="number" value={row.display_reading ?? ""} onChange={(e) => updateSensorRow(index,"display_reading",e.target.value)} /></td><td className="p-2"><input className={inputClass} type="number" value={row.error_value ?? ""} onChange={(e) => updateSensorRow(index,"error_value",e.target.value)} /></td><td className="p-2"><input className={inputClass} value={row.result || ""} onChange={(e) => updateSensorRow(index,"result",e.target.value)} /></td></tr>)}</tbody></table></div></section>
+          <section className="space-y-4">
+            <h3 className="text-sm font-bold text-slate-900">Calibración de lazo 4–20 mA</h3>
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Valor a 4 mA"><input className={inputClass} type="number" step="any" value={loopMin} onChange={(e) => setLoopMin(e.target.value)} /></Field>
+              <Field label="Valor a 20 mA"><input className={inputClass} type="number" step="any" value={loopMax} onChange={(e) => setLoopMax(e.target.value)} /></Field>
+              <Field label="Magnitud"><select className={inputClass} value={loopQuantity} onChange={(e) => setLoopQuantity(e.target.value)}><option>Presión</option><option>Nivel</option></select></Field>
+              <Field label="Medidor de corriente"><select className={inputClass} value={currentPatternId} onChange={(e) => setCurrentPatternId(e.target.value)}>
+                <option value="">Seleccionar</option>
+                {patterns.filter((pattern) => pattern.id !== selectedPatternId).map((pattern) => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
+              </select></Field>
+              <button className="rounded-lg border px-3 py-2 text-sm" type="button" disabled={!loopScale || loopRows.some((row) => row.pattern_reading != null || row.measured_signal != null || row.display_reading != null || row.expected_signal != null || row.error_value != null || row.result)} onClick={generateLoopRows}>Generar subida y bajada</button>
+              {loopRows.length === 9 && loopRows.every(isAutomaticLoopRow) && <button className="rounded-lg border px-3 py-2 text-sm" type="button" onClick={addAfterAdjustmentRows}>Agregar serie después del ajuste</button>}
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full min-w-[1120px] text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <tr>{["Ciclo", "Punto nominal", loopQuantity + " de referencia", "Esperada (mA)", "Medida (mA)", "Equivalente", "Pantalla", "Error de pantalla", "Error de salida", "Error (% del span)", "Tolerancia (unidad de referencia)", "Resultado"].map((label) => <th key={label} scope="col" className="p-3">{label}</th>)}</tr>
+                </thead>
+                <tbody>{loopRows.map((row, index) => {
+                  const calculated = calculateLoopRow(row);
+                  const automatic = isAutomaticLoopRow(row);
+                  return <tr key={row.row_order} className="border-t border-slate-100">
+                    <td className="p-2">{automatic ? `${loopRows.length > 9 ? (index < 9 ? "Antes · " : "Después · ") : ""}${index % 9 < 5 ? "Subida" : "Bajada"}` : "—"}</td>
+                    {[
+                      ["pressure_applied", "Punto nominal"],
+                      ["pattern_reading", "Referencia"],
+                      ["expected_signal", "Corriente esperada"],
+                      ["measured_signal", "Corriente medida"],
+                      ["equivalent", "Equivalente"],
+                      ["display_reading", "Lectura de pantalla"],
+                      ["display_error", "Error de pantalla"],
+                      ["error_value", "Error de salida"],
+                      ["error_percent", "Error del span"],
+                      ["max_allowed_error", "Tolerancia"],
+                    ].map(([key, label]) => {
+                      const readOnly = ["equivalent", "display_error", "error_percent"].includes(key) || (automatic && ["expected_signal", "error_value"].includes(key));
+                      return <td key={key} className="p-2"><input aria-label={label + " " + (index + 1)} className={inputClass} type="number" step="any" min={key === "max_allowed_error" ? 0 : undefined} readOnly={readOnly} value={calculated[key] ?? ""} onChange={(e) => updateSensorRow(index, key, e.target.value)} /></td>;
+                    })}
+                    <td className="p-2">{automatic ? (calculated.result || "Sin evaluar") : <input aria-label={"Resultado " + (index + 1)} className={inputClass} value={row.result || ""} onChange={(e) => updateSensorRow(index, "result", e.target.value)} />}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          </section>
         ) : null}
 
         {form.template_type === "relief_valve_set" ? (

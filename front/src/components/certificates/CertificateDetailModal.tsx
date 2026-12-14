@@ -624,10 +624,20 @@ function SensorLoopSection({ rows, range }: { rows: any[]; range?: string | null
     if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
     return `${(100 * Number(value) / span).toLocaleString("es-AR", { maximumFractionDigits: 4 })} %`;
   };
+  const firstTolerance = rows[0]?.max_allowed_error;
+  const hasTolerance = rows.some((row) => row.max_allowed_error != null);
+  const uniformTolerance = firstTolerance != null && rows.every((row) => row.max_allowed_error != null && Number(row.max_allowed_error) === Number(firstTolerance));
   return (
     <section className="rounded-2xl border border-slate-200 p-5">
       <h4 className="font-bold text-slate-950">Tabla de lazo eléctrico</h4>
       <p className="mt-1 text-xs text-slate-500">Aplica a cabezas de presión / sensores electrónicos.</p>
+      {rows.length > 0 && <p className="mt-2 text-sm"><strong>Tolerancia general</strong>{" "}
+        {uniformTolerance ? `±${percent(firstTolerance)}${span > 0 ? " del span" : ""}` : hasTolerance ? "Varía por punto" : "Sin definir"}
+      </p>}
+      {hasTolerance && !uniformTolerance && <details className="mt-1 text-xs">
+        <summary>Ver tolerancias registradas</summary>
+        <ul>{rows.map((row, index) => <li key={row.id || index}>Punto {index + 1} · {percent(row.max_allowed_error)}</li>)}</ul>
+      </details>}
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
@@ -639,12 +649,11 @@ function SensorLoopSection({ rows, range }: { rows: any[]; range?: string | null
               <th className="p-3">Unidad señal</th>
               <th className="p-3">Lectura pantalla</th>
               <th className="p-3">{span > 0 ? "Error de salida (% del span)" : "Error"}</th>
-              <th className="p-3">{span > 0 ? "Error adm. (% del span)" : "Error adm."}</th>
               <th className="p-3">Resultado</th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? <tr><td className="p-3 text-slate-500" colSpan={9}>Sin tabla de lazo eléctrico cargada.</td></tr> : null}
+            {rows.length === 0 ? <tr><td className="p-3 text-slate-500" colSpan={8}>Sin tabla de lazo eléctrico cargada.</td></tr> : null}
             {rows.map((row, index) => (
               <tr key={row.id || index} className="border-t border-slate-100">
                 <td className="p-3">{numberOrDash(row.pressure_applied)}</td>
@@ -654,7 +663,6 @@ function SensorLoopSection({ rows, range }: { rows: any[]; range?: string | null
                 <td className="p-3">{valueOrDash(row.signal_unit)}</td>
                 <td className="p-3">{numberOrDash(row.display_reading)}</td>
                 <td className="p-3">{percent(row.error_value)}</td>
-                <td className="p-3">{percent(row.max_allowed_error)}</td>
                 <td className="p-3">{valueOrDash(row.result)}</td>
               </tr>
             ))}

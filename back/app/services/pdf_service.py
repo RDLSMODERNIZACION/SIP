@@ -701,23 +701,58 @@ def _draw_metrology_table(c: canvas.Canvas, rows_data: list[dict], y: float) -> 
     return y - th - 6 * mm
 
 
-def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float) -> float:
+def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float, cert: dict | None = None) -> float:
     y = _section_title(c, "Tabla de calibración de lazo eléctrico", y)
-    rows = [[_p("Presión", PSB), _p("Patrón", PSB), _p("Señal esp.", PSB), _p("Señal med.", PSB), _p("Unidad", PSB), _p("Lectura pantalla", PSB), _p("Error", PSB), _p("Resultado", PSB)]]
-    for r in rows_data[:10]:
+    cert = cert or {}
+    configured_range = _v(cert.get("range_value"))
+    source_unit = _v(cert.get("unit") or cert.get("measurement_unit")).strip()
+    is_level = configured_range.startswith("Lazo 4–20 mA: Nivel [") or source_unit.lower() in {"mm", "cm", "m"}
+    convert_level = is_level and source_unit.lower() in {"mm", "cm"}
+    process_unit = "m" if convert_level else "bar" if source_unit.lower() == "bar" else source_unit
+    signal_units = {_v(row.get("signal_unit")).strip() for row in rows_data}
+    signal_units.discard("")
+    signal_unit = next(iter(signal_units)) if len(signal_units) == 1 else ""
+
+    def heading(label: str, unit: str) -> str:
+        return f"{label} ({unit})" if unit else label
+
+    def process_value(value: Any) -> str:
+        if convert_level and value is not None and value != "":
+            divisor = 1000 if source_unit.lower() == "mm" else 100
+            return f"{float(value) / divisor:.9f}".rstrip("0").rstrip(".")
+        return _display(value)
+
+    def signal_value(row: dict, key: str) -> str:
+        value = row.get(key)
+        if not signal_unit and value is not None and value != "":
+            return _num_unit(value, row.get("signal_unit"))
+        return _display(value)
+
+    headers = [
+        heading("Nivel aplicado" if is_level else "Presión aplicada", process_unit),
+        heading("Patrón", process_unit),
+        heading("Lectura pantalla", process_unit),
+        heading("Error de salida", process_unit) if configured_range.startswith("Lazo 4–20 mA:") else "Error",
+        heading("Señal esp.", signal_unit),
+        heading("Señal med.", signal_unit),
+        "Resultado",
+    ]
+    rows = [[_p(label, PSB) for label in headers]]
+    for row in rows_data[:10]:
+        error = row.get("error_value")
         rows.append([
-            _p(_display(r.get("pressure_applied")), PS),
-            _p(_display(r.get("pattern_reading")), PS),
-            _p(_display(r.get("expected_signal")), PS),
-            _p(_display(r.get("measured_signal")), PS),
-            _p(r.get("signal_unit"), PS),
-            _p(_display(r.get("display_reading")), PS),
-            _p(_display(r.get("error_value")), PS),
-            _p(r.get("result"), PS),
+            _p(process_value(row.get("pressure_applied")), PS),
+            _p(process_value(row.get("pattern_reading")), PS),
+            _p(process_value(row.get("display_reading")), PS),
+            _p(process_value(error) if configured_range.startswith("Lazo 4–20 mA:") else _display(error), PS),
+            _p(signal_value(row, "expected_signal"), PS),
+            _p(signal_value(row, "measured_signal"), PS),
+            _p(row.get("result"), PS),
         ])
     if len(rows) == 1:
-        rows.append([_p("Sin registros", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS)])
-    th = _table(c, rows, MARGIN_X, y, [22 * mm, 22 * mm, 24 * mm, 24 * mm, 16 * mm, 28 * mm, 18 * mm, CONTENT_W - 154 * mm], header=True)
+        rows.append([_p("Sin registros", PS)] + [_p("—", PS) for _ in range(6)])
+    widths = [28 * mm, 22 * mm, 29 * mm, 26 * mm, 24 * mm, 25 * mm, CONTENT_W - 154 * mm]
+    th = _table(c, rows, MARGIN_X, y, widths, header=True)
     return y - th - 6 * mm
 
 
@@ -800,7 +835,7 @@ def _draw_page_2(c: canvas.Canvas, cert: dict, detail: dict, page_no: int = 2, t
     if template == "pressure_gauge":
         y = _draw_simple_pressure_table(c, tests, y)
     elif template == "pressure_head_sensor":
-        y = _draw_sensor_loop_table(c, sensor_loop, y)
+        y = _draw_sensor_loop_table(c, sensor_loop, y, cert)
     elif template == "relief_valve_set":
         # For relief valves the specific set/open/reseat/leak table is the governing
         # technical result. The generic pressure table is intentionally omitted to

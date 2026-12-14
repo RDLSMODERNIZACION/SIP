@@ -705,6 +705,14 @@ def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float, c
     y = _section_title(c, "Tabla de calibración de lazo eléctrico", y)
     cert = cert or {}
     configured_range = _v(cert.get("range_value"))
+    has_loop_scale = configured_range.startswith("Lazo 4–20 mA:")
+    span = 0.0
+    if has_loop_scale and configured_range.endswith("]"):
+        try:
+            lower, upper = configured_range.rsplit("[", 1)[1][:-1].split(";")
+            span = float(upper) - float(lower)
+        except (IndexError, ValueError):
+            pass
     source_unit = _v(cert.get("unit") or cert.get("measurement_unit")).strip()
     is_level = configured_range.startswith("Lazo 4–20 mA: Nivel [") or source_unit.lower() in {"mm", "cm", "m"}
     convert_level = is_level and source_unit.lower() in {"mm", "cm"}
@@ -732,7 +740,7 @@ def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float, c
         heading("Nivel aplicado" if is_level else "Presión aplicada", process_unit),
         heading("Patrón", process_unit),
         heading("Lectura pantalla", process_unit),
-        heading("Error de salida", process_unit) if configured_range.startswith("Lazo 4–20 mA:") else "Error",
+        "Error de salida (% del span)" if span > 0 else heading("Error de salida", process_unit) if has_loop_scale else "Error",
         heading("Señal esp.", signal_unit),
         heading("Señal med.", signal_unit),
         "Resultado",
@@ -740,11 +748,15 @@ def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float, c
     rows = [[_p(label, PSB) for label in headers]]
     for row in rows_data[:10]:
         error = row.get("error_value")
+        if span > 0 and error is not None and error != "":
+            error_text = f"{100 * float(error) / span:.6f}".rstrip("0").rstrip(".")
+        else:
+            error_text = process_value(error) if has_loop_scale else _display(error)
         rows.append([
             _p(process_value(row.get("pressure_applied")), PS),
             _p(process_value(row.get("pattern_reading")), PS),
             _p(process_value(row.get("display_reading")), PS),
-            _p(process_value(error) if configured_range.startswith("Lazo 4–20 mA:") else _display(error), PS),
+            _p(error_text, PS),
             _p(signal_value(row, "expected_signal"), PS),
             _p(signal_value(row, "measured_signal"), PS),
             _p(row.get("result"), PS),

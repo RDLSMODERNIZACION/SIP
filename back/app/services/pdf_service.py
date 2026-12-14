@@ -717,7 +717,7 @@ def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float) -
         ])
     if len(rows) == 1:
         rows.append([_p("Sin registros", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS), _p("—", PS)])
-    th = _table(c, rows, MARGIN_X, y, [24 * mm, 24 * mm, 25 * mm, 25 * mm, 18 * mm, 34 * mm, 20 * mm, CONTENT_W - 170 * mm], header=True)
+    th = _table(c, rows, MARGIN_X, y, [22 * mm, 22 * mm, 24 * mm, 24 * mm, 16 * mm, 28 * mm, 18 * mm, CONTENT_W - 154 * mm], header=True)
     return y - th - 6 * mm
 
 

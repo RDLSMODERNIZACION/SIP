@@ -415,7 +415,7 @@ export function CertificateDetailModal({
             ) : null}
 
             {templateType === "pressure_head_sensor" ? (
-              <SensorLoopSection rows={sensorRows} />
+              <SensorLoopSection rows={sensorRows} range={detail?.certificate?.range_value} />
             ) : null}
 
             {templateType === "relief_valve_set" ? (
@@ -616,7 +616,14 @@ function MetrologySection({ rows, unit }: { rows: any[]; unit?: string }) {
   );
 }
 
-function SensorLoopSection({ rows }: { rows: any[] }) {
+function SensorLoopSection({ rows, range }: { rows: any[]; range?: string | null }) {
+  const scale = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(range || "");
+  const span = scale ? Number(scale[3]) - Number(scale[2]) : 0;
+  const percent = (value: number | string | null | undefined) => {
+    if (!Number.isFinite(span) || span <= 0) return numberOrDash(value);
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
+    return `${(100 * Number(value) / span).toLocaleString("es-AR", { maximumFractionDigits: 4 })} %`;
+  };
   return (
     <section className="rounded-2xl border border-slate-200 p-5">
       <h4 className="font-bold text-slate-950">Tabla de lazo eléctrico</h4>
@@ -625,14 +632,14 @@ function SensorLoopSection({ rows }: { rows: any[] }) {
         <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
-              <th className="p-3">Presión aplicada</th>
+              <th className="p-3">{scale?.[1] === "Nivel" ? "Nivel aplicado" : "Presión aplicada"}</th>
               <th className="p-3">Lectura patrón</th>
               <th className="p-3">Señal esperada</th>
               <th className="p-3">Señal medida</th>
               <th className="p-3">Unidad señal</th>
               <th className="p-3">Lectura pantalla</th>
-              <th className="p-3">Error</th>
-              <th className="p-3">Error adm.</th>
+              <th className="p-3">{span > 0 ? "Error de salida (% del span)" : "Error"}</th>
+              <th className="p-3">{span > 0 ? "Error adm. (% del span)" : "Error adm."}</th>
               <th className="p-3">Resultado</th>
             </tr>
           </thead>
@@ -646,8 +653,8 @@ function SensorLoopSection({ rows }: { rows: any[] }) {
                 <td className="p-3">{numberOrDash(row.measured_signal, row.signal_unit)}</td>
                 <td className="p-3">{valueOrDash(row.signal_unit)}</td>
                 <td className="p-3">{numberOrDash(row.display_reading)}</td>
-                <td className="p-3">{numberOrDash(row.error_value)}</td>
-                <td className="p-3">{numberOrDash(row.max_allowed_error)}</td>
+                <td className="p-3">{percent(row.error_value)}</td>
+                <td className="p-3">{percent(row.max_allowed_error)}</td>
                 <td className="p-3">{valueOrDash(row.result)}</td>
               </tr>
             ))}

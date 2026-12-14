@@ -1091,6 +1091,12 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
                 {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} - Serie {p.serial_number}</option>)}
               </select>
             </Field>
+            {form.template_type === "pressure_head_sensor" && (
+              <Field label="Patrón de corriente (4–20 mA)"><select className={inputClass} value={currentPatternId} onChange={(e) => setCurrentPatternId(e.target.value)}>
+                <option value="">Seleccionar</option>
+                {patterns.filter((pattern) => pattern.id !== selectedPatternId).map((pattern) => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
+              </select></Field>
+            )}
           </div>
 
           <div className="grid gap-4 md:grid-cols-4">
@@ -1257,10 +1263,6 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
                 <input className={inputClass} type="number" min="0" step="any" value={loopTolerance} disabled={!loopScale} onChange={(e) => setLoopToleranceOverride(e.target.value)} />
               </Field>
               <Field label="Magnitud"><select className={inputClass} value={loopQuantity} onChange={(e) => setLoopQuantity(e.target.value)}><option>Presión</option><option>Nivel</option></select></Field>
-              <Field label="Medidor de corriente"><select className={inputClass} value={currentPatternId} onChange={(e) => setCurrentPatternId(e.target.value)}>
-                <option value="">Seleccionar</option>
-                {patterns.filter((pattern) => pattern.id !== selectedPatternId).map((pattern) => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
-              </select></Field>
               <button className="rounded-lg border px-3 py-2 text-sm" type="button" disabled={!loopScale || loopRows.some((row) => row.pattern_reading != null || row.measured_signal != null || row.display_reading != null || row.expected_signal != null || row.error_value != null || row.result)} onClick={generateLoopRows}>Generar subida y bajada</button>
               {loopRows.length === 9 && loopRows.every(isAutomaticLoopRow) && <button className="rounded-lg border px-3 py-2 text-sm" type="button" onClick={addAfterAdjustmentRows}>Agregar serie después del ajuste</button>}
             </div>

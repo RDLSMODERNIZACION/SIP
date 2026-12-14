@@ -934,7 +934,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         size_value: normalizeText(form.size_value),
         test_type: normalizeText(form.test_type),
         measurement_unit: normalizeText(form.measurement_unit),
-        test_rows: (form.test_rows || []).map((row, index) => ({
+        test_rows: form.template_type === "pressure_head_sensor" ? undefined : (form.test_rows || []).map((row, index) => ({
           row_order: Number(row.row_order || index + 1),
           pressure_label: normalizeText(row.pressure_label) || `PRESIÓN DE PRUEBA N°${index + 1}`,
           range_value: parseNullableNumber(row.range_value),
@@ -1200,7 +1200,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
           </div>
         </section>
 
-        {(form.template_type !== "pressure_head_sensor" || (form.test_rows || []).some((row) => row.range_value != null)) && <section className="space-y-4">
+        {form.template_type !== "pressure_head_sensor" && <section className="space-y-4">
           <h3 className="text-sm font-bold text-slate-900">Registro de ensayo</h3>
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
             <table className="w-full min-w-[860px] text-sm">

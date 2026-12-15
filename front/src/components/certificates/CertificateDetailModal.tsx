@@ -25,6 +25,7 @@ type DetailAny = CertificateDetail & {
   metrology_results?: any[];
   sensor_loop_results?: any[];
   relief_valve_result?: any | null;
+  has_relief_test?: boolean;
   hydrostatic_result?: any | null;
   hydraulic_test_chart?: any | null;
   files?: any[];
@@ -449,7 +450,7 @@ export function CertificateDetailModal({
               <SensorLoopSection rows={sensorRows} range={c.loop_scale || c.range_value} />
             ) : null}
 
-            {templateType === "relief_valve_set" ? (
+            {templateType === "relief_valve_set" && detail.has_relief_test ? (
               <ReliefValveSection result={reliefResult} fallbackSeal={(c as any).seal_number} fallbackMedium={(c as any).test_medium} />
             ) : null}
 

@@ -19,7 +19,7 @@ from ..config import settings
 from .public_validation import public_validation_url
 from ..db import get_conn
 from urllib.parse import quote
-from .certificate_service import certificate_detail
+from .certificate_service import certificate_detail, has_relief_test_data
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -863,10 +863,10 @@ def _draw_page_2(c: canvas.Canvas, cert: dict, detail: dict, page_no: int = 2, t
     elif template == "pressure_head_sensor":
         y = _draw_sensor_loop_table(c, sensor_loop, y, cert)
     elif template == "relief_valve_set":
-        # For relief valves the specific set/open/reseat/leak table is the governing
-        # technical result. The generic pressure table is intentionally omitted to
-        # avoid duplicating default rows that do not belong to this method.
-        y = _draw_relief_section(c, relief, chart_url, y)
+        if has_relief_test_data(relief):
+            y = _draw_relief_section(c, relief, chart_url, y)
+        elif tests:
+            y = _draw_simple_pressure_table(c, tests, y)
     elif template == "hydrostatic_line":
         # For hydrostatic certificates the specific hydrostatic section is sufficient;
         # pressure chart/carta is referenced as Annex A.
@@ -969,7 +969,11 @@ def generate_certificate_pdf(cert_id: str, user) -> str:
     # Solo se crean páginas previas cuando hay más de diez resultados.
     pressure_rows = detail.get("test_rows") or []
     pressure_pages = []
-    if cert.get("template_type") == "pressure_gauge" and pressure_rows:
+    template = cert.get("template_type")
+    use_general_rows = template == "pressure_gauge" or (
+        template == "relief_valve_set" and not has_relief_test_data(detail.get("relief_valve_result"))
+    )
+    if use_general_rows and pressure_rows:
         chunks = [pressure_rows[i:i + 10] for i in range(0, len(pressure_rows), 10)]
         pressure_pages = chunks[:-1]
         detail = {**detail, "test_rows": chunks[-1]}

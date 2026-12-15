@@ -295,6 +295,26 @@ def populated_test_rows(rows):
     return [row for row in rows if keep(row)]
 
 
+def has_relief_test_data(result):
+    """APTO, 5 % y el medio de prueba se completan solos en el formulario."""
+    if not result:
+        return False
+
+    def value(key):
+        raw = result.get(key)
+        return "" if raw is None else str(raw).strip().upper()
+
+    fields = ("set_pressure_required", "opening_pressure", "reclosing_pressure",
+              "leak_test_pressure", "leak_test_result", "observations", "seal_number")
+    empty = {"", "-", "—", "–"}
+    return (
+        any(value(field) not in empty for field in fields)
+        or value("result") not in empty | {"APTO"}
+        or (value("tolerance_percent") not in empty
+            and not re.fullmatch(r"5(?:[.,]0+)?", value("tolerance_percent")))
+    )
+
+
 def certificate_detail(cert_id: str, user=None):
     cert = get_certificate_or_404(cert_id)
     if user:
@@ -350,6 +370,7 @@ def certificate_detail(cert_id: str, user=None):
         "metrology_results": metrology_results,
         "sensor_loop_results": sensor_loop_results,
         "relief_valve_result": relief_valve_result,
+        "has_relief_test": has_relief_test_data(relief_valve_result),
         "hydrostatic_result": hydrostatic_result,
     }
 

@@ -50,7 +50,6 @@ export default function LoginPage() {
         </div>
         <div className="p-8 md:p-10">
           <h2 className="text-2xl font-bold text-slate-950">Ingresar</h2>
-          <p className="mt-2 text-sm text-slate-500">Usá los usuarios de prueba o los creados en la base.</p>
           <form className="mt-8 space-y-4" onSubmit={onSubmit}>
             <Field label="Email">
               <input className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} type="email" />
@@ -61,9 +60,6 @@ export default function LoginPage() {
             {error ? <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div> : null}
             <Button className="w-full" disabled={loading}>{loading ? "Ingresando..." : "Ingresar al sistema"}</Button>
           </form>
-          <div className="mt-6 rounded-2xl bg-slate-50 p-4 text-xs leading-5 text-slate-500">
-            Usuarios de prueba: admin@sip.com / trabajador@sip.com / aprobador@sip.com / cliente@tanckoating.com.
-          </div>
         </div>
       </section>
     </main>

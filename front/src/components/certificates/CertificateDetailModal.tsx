@@ -372,6 +372,7 @@ export function CertificateDetailModal({
                 <Info label="Código" value={c.certificate_code || "—"} />
                 <Info label="Rev." value={valueOrDash(c.certificate_revision)} />
                 <Info label="Vigencia formato" value={formatDate((c as any).certificate_validity)} />
+                {detail && <Info label="Orden de compra" value={valueOrDash(c.purchase_order)} />}
               </div>
             </section>
 

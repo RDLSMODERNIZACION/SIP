@@ -134,7 +134,7 @@ function detailToForm(detail: any): CertificateCreatePayload {
     ambient_temperature: c.ambient_temperature || base.ambient_temperature,
     client_id: c.client_id || "",
     equipment_id: c.equipment_id || null,
-    purchase_order: c.purchase_order || "",
+    purchase_order: c.purchase_order,
     calibration_date: c.calibration_date || base.calibration_date,
     expiration_date: c.expiration_date || base.expiration_date,
     test_frequency_months: c.test_frequency_months || DEFAULT_FREQUENCY_MONTHS,

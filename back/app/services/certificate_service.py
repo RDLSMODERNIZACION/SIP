@@ -26,7 +26,13 @@ CERT_COLUMNS = [
 
 
 def get_certificate_or_404(cert_id: str):
-    cert = fetch_one("select * from v_certificates_status where id=%s", [cert_id])
+    cert = fetch_one(
+        """select v.*, c.purchase_order
+           from v_certificates_status v
+           join certificates c on c.id = v.id
+           where v.id = %s""",
+        [cert_id],
+    )
     if not cert:
         raise HTTPException(status_code=404, detail="Certificado no encontrado")
     return cert

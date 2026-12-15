@@ -248,6 +248,7 @@ def _template_label(code: str | None) -> str:
         "relief_valve_set": "Válvula de seguridad / Relief / PRV",
         "hydrostatic_line": "Línea / manguera / brida / conexión",
         "general_pressure": "Ensayo general de presión",
+        "torque_wrench": "Torquímetro de zafe",
     }.get(code or "", code or "Ensayo general")
 
 
@@ -678,9 +679,10 @@ def _draw_page_1(c: canvas.Canvas, cert: dict, patterns: list[dict], total_pages
     _draw_footer(c)
 
 
-def _draw_simple_pressure_table(c: canvas.Canvas, tests: list[dict], y: float) -> float:
-    y = _section_title(c, "Resultados de presión / control", y)
-    rows = [[_p("Presión", PSB), _p("Patrón", PSB), _p("Instrumento", PSB), _p("Resultado", PSB), _p("Observaciones", PSB)]]
+def _draw_simple_pressure_table(c: canvas.Canvas, tests: list[dict], y: float, *, torque=False) -> float:
+    y = _section_title(c, "Ensayo de zafe" if torque else "Resultados de presión / control", y)
+    labels = ("Punto de ensayo", "Torque de referencia", "Lecturas del instrumento") if torque else ("Presión", "Patrón", "Instrumento")
+    rows = [[_p(label, PSB) for label in (*labels, "Resultado", "Observaciones")]]
     for t in tests[:10]:
         rows.append([
             _p(t.get("pressure_label"), PS),
@@ -858,7 +860,9 @@ def _draw_page_2(c: canvas.Canvas, cert: dict, detail: dict, page_no: int = 2, t
         _badge(c, MARGIN_X + 38 * mm, y - 7.5 * mm, "ANEXO A", "amber")
     y -= 13 * mm
 
-    if template == "pressure_gauge":
+    if template == "torque_wrench":
+        y = _draw_simple_pressure_table(c, tests, y, torque=True)
+    elif template == "pressure_gauge":
         y = _draw_simple_pressure_table(c, tests, y)
     elif template == "pressure_head_sensor":
         y = _draw_sensor_loop_table(c, sensor_loop, y, cert)
@@ -970,7 +974,7 @@ def generate_certificate_pdf(cert_id: str, user) -> str:
     pressure_rows = detail.get("test_rows") or []
     pressure_pages = []
     template = cert.get("template_type")
-    use_general_rows = template == "pressure_gauge" or (
+    use_general_rows = template in ("pressure_gauge", "torque_wrench") or (
         template == "relief_valve_set" and not has_relief_test_data(detail.get("relief_valve_result"))
     )
     if use_general_rows and pressure_rows:
@@ -982,7 +986,7 @@ def generate_certificate_pdf(cert_id: str, user) -> str:
     c.showPage()
     for page_no, rows in enumerate(pressure_pages, start=2):
         y = _draw_header(c, cert, page_no, total_pages)
-        _draw_simple_pressure_table(c, rows, y)
+        _draw_simple_pressure_table(c, rows, y, torque=template == "torque_wrench")
         _draw_footer(c)
         c.showPage()
     _draw_page_2(c, cert, detail, total_pages, total_pages)

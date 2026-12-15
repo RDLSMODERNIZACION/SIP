@@ -40,6 +40,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   relief_valve_set: "Válvula de seguridad / Relief / PRV",
   hydrostatic_line: "Línea / manguera / brida / conexión",
   general_pressure: "Ensayo general de presión",
+  torque_wrench: "Torquímetro de zafe",
 };
 
 const HYDRAULIC_REQUIRED_TEMPLATES = new Set(["relief_valve_set", "hydrostatic_line"]);
@@ -53,7 +54,7 @@ function equipmentRange(value?: string | null, unit?: string | null) {
   return `${range} ${suffix}`;
 }
 
-function testRowsCsv(rows: NonNullable<CertificateDetail["test_rows"]>) {
+function testRowsCsv(rows: NonNullable<CertificateDetail["test_rows"]>, torque = false) {
   function cell(value: unknown) {
     const text = String(value ?? "").trim();
     if (/^[+-]?\d+(?:[.,]\d+)?$/.test(text)) return text.replace(".", ",");
@@ -61,13 +62,14 @@ function testRowsCsv(rows: NonNullable<CertificateDetail["test_rows"]>) {
     return '"' + safe.replace(/"/g, '""') + '"';
   }
   return "\uFEFF" + [
-    ["Prueba", "Patrón", "Unidad", "Instrumento", "Resultado", "Observaciones"],
+    torque ? ["Punto de ensayo", "Torque de referencia", "Unidad", "Lecturas del instrumento", "Resultado", "Observaciones"]
+      : ["Prueba", "Patrón", "Unidad", "Instrumento", "Resultado", "Observaciones"],
     ...rows.map((r) => [r.pressure_label, r.range_value, r.unit, r.acceptance_criteria, r.result, r.observations]),
   ].map((row) => row.map(cell).join(";")).join("\r\n");
 }
 
-function downloadTestRows(number: string, rows: NonNullable<CertificateDetail["test_rows"]>) {
-  const url = URL.createObjectURL(new Blob([testRowsCsv(rows)], { type: "text/csv;charset=utf-8" }));
+function downloadTestRows(number: string, rows: NonNullable<CertificateDetail["test_rows"]>, torque = false) {
+  const url = URL.createObjectURL(new Blob([testRowsCsv(rows, torque)], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = number.replace(/[^A-Za-z0-9_-]/g, "_") + "_ensayo.csv";
@@ -327,6 +329,7 @@ export function CertificateDetailModal({
 
   const isClient = hasRole("cliente");
   const templateType = String((c as any).template_type || "general_pressure");
+  const torque = templateType === "torque_wrench";
   const templateLabel = TEMPLATE_LABELS[templateType] || valueOrDash(templateType);
   const requiresHydraulicChart = false;
   const mdRequired = Boolean((c as any).md_required);
@@ -407,7 +410,7 @@ export function CertificateDetailModal({
               </div>
             </section>
 
-            {(mdRequired || requiresHydraulicChart || templateType !== "general_pressure") ? (
+            {(mdRequired || requiresHydraulicChart || (!torque && templateType !== "general_pressure")) ? (
               <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
                 <h4 className="font-bold text-slate-950">Requisitos técnicos aplicados</h4>
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -460,9 +463,9 @@ export function CertificateDetailModal({
 
             {templateType !== "pressure_head_sensor" && <section className="rounded-2xl border border-slate-200 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-bold text-slate-950">Registro de ensayo general</h4>
+                <h4 className="font-bold text-slate-950">{torque ? "Ensayo de zafe" : "Registro de ensayo general"}</h4>
                 {detail.test_rows?.length ? (
-                  <Button type="button" variant="secondary" onClick={() => downloadTestRows(c.certificate_number, detail.test_rows || [])}>
+                  <Button type="button" variant="secondary" onClick={() => downloadTestRows(c.certificate_number, detail.test_rows || [], torque)}>
                     Descargar CSV para Excel
                   </Button>
                 ) : null}
@@ -471,9 +474,9 @@ export function CertificateDetailModal({
                 <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                     <tr>
-                      <th className="p-3">Prueba</th>
-                      <th className="p-3">Patrón</th>
-                      <th className="p-3">Instrumento</th>
+                      <th className="p-3">{torque ? "Punto de ensayo" : "Prueba"}</th>
+                      <th className="p-3">{torque ? "Torque de referencia" : "Patrón"}</th>
+                      <th className="p-3">{torque ? "Lecturas del instrumento" : "Instrumento"}</th>
                       <th className="p-3">Resultado</th>
                       <th className="p-3">Obs.</th>
                     </tr>

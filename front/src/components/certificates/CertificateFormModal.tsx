@@ -179,6 +179,22 @@ function detailToForm(detail: any): CertificateCreatePayload {
   };
 }
 
+// Referencias nominales de SIP 26-177, 26-182 y 26-181. Las lecturas son propias de cada ensayo.
+const candamio = [
+  { model: "9440", points: [10, 20, 30, 40], drive: '3/4"' },
+  { model: "9465", points: [25, 35, 50, 60, 70], drive: '1"' },
+  { model: "9400", points: [40, 60, 80, 100, 120], drive: '1"' },
+];
+
+function torqueRows(points: number[] = []) {
+  return [points[points.length - 1] ?? null, ...(points.length ? points : [null])].map((range_value, index) => ({
+    row_order: index + 1,
+    pressure_label: index ? `PUNTO DE CORTE N°${index}` : "RANGO MAXIMO",
+    range_value,
+    unit: "kgf·m",
+  }));
+}
+
 function defaultForm(certificateNumber = ""): CertificateCreatePayload {
   const calibrationDate = todayIso();
   return {
@@ -376,6 +392,7 @@ export function CertificateFormModal({
   const [currentPatternId, setCurrentPatternId] = useState("");
   const [allowHeaderEdit, setAllowHeaderEdit] = useState(false);
   const [form, setForm] = useState<CertificateCreatePayload>(() => defaultForm());
+  const torque = form.template_type === "torque_wrench";
   const isEdit = mode === "edit" && Boolean(certificateId);
   const modalTitle = isEdit ? "Editar certificado" : "Nuevo certificado";
 
@@ -646,6 +663,19 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
     };
   }
 
+  function applyCandamio({ model, points, drive }: typeof candamio[number]) {
+    if (form.test_rows?.some(r => r.acceptance_criteria || r.result || r.observations)) {
+      setError("Ya hay lecturas, resultados u observaciones. Editá los puntos manualmente para conservarlos.");
+      return;
+    }
+    if ((form.brand || form.type_model || form.range_value || form.size_value || form.test_rows?.some(r => r.range_value != null)) &&
+        !window.confirm("¿Reemplazar marca, modelo, encastre, rango, unidades y puntos por los de Candamio " + model + "?")) return;
+    setError(null);
+    setForm(prev => ({ ...prev, brand: "CANDAMIO", type_model: model, size_value: drive,
+      range_value: String(points[points.length - 1]), unit: "kgf·m", measurement_unit: "kgf·m",
+      test_rows: torqueRows(points), approved_result: null, trial_result: "", conclusions: "" }));
+  }
+
   function applyTemplate(templateCode: string) {
     const template = templates.find((item) => item.code === templateCode);
     const automatic = buildAutomaticRequirementPatch(form.client_id, templateCode);
@@ -656,6 +686,30 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       reference_method: template?.default_method || form.reference_method,
       ...automatic,
     };
+
+    if (templateCode === "torque_wrench" || torque) {
+      const populated = form.test_rows?.some(r => r.range_value != null || r.acceptance_criteria || r.result || r.observations);
+      if (populated && !window.confirm("¿Cambiar de plantilla conservando las filas actuales? Revisá sus unidades antes de guardar.")) return;
+      const defaults = defaultForm();
+      const entering = templateCode === "torque_wrench";
+      patch.test_type = entering ? "ENSAYO DE FUERZA" : defaults.test_type;
+      if (!populated) {
+        patch.test_rows = entering ? torqueRows() : defaults.test_rows;
+        patch.unit = patch.measurement_unit = entering ? "kgf·m" : "PSI";
+      }
+      if (entering) {
+        patch.element = form.element || "TORQUIMETRO DE ZAFE";
+        patch.trial_result = "";
+        patch.approved_result = null;
+        patch.conclusions = "";
+        if (!isEdit) setSelectedPatternId("");
+      } else if (!isEdit) {
+        if (form.element === "TORQUIMETRO DE ZAFE") patch.element = "";
+        patch.trial_result = defaults.trial_result;
+        patch.approved_result = defaults.approved_result;
+        patch.conclusions = defaults.conclusions;
+      }
+    }
 
     if (templateCode === "pressure_gauge") {
       patch.test_type = "Calibración por comparación directa";
@@ -757,7 +811,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       const last = Math.max(0, ...rows.map((row) => Number(row.pressure_label.match(/(\d+)\s*$/)?.[1] || 0)));
       return { ...prev, test_rows: [...rows, {
         row_order: Math.max(0, ...rows.map((row) => row.row_order)) + 1,
-        pressure_label: `PRESIÓN DE PRUEBA N°${last + 1}`,
+        pressure_label: `${torque ? "PUNTO DE CORTE" : "PRESIÓN DE PRUEBA"} N°${last + 1}`,
         range_value: null,
         unit: rows[rows.length - 1]?.unit || prev.measurement_unit || prev.unit || "PSI",
       }] };
@@ -887,6 +941,10 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       return;
     }
 
+    if (torque && !form.trial_result) {
+      setError("Seleccioná el resultado del ensayo de zafe.");
+      return;
+    }
     const useAutomaticLoop = form.template_type === "pressure_head_sensor" && loopRows.some(isAutomaticLoopRow);
     if (useAutomaticLoop && !loopScale) {
       setError("Indicá un rango válido para 4 y 20 mA.");
@@ -935,7 +993,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         measurement_unit: normalizeText(form.measurement_unit),
         test_rows: form.template_type === "pressure_head_sensor" ? undefined : (form.test_rows || []).map((row, index) => ({
           row_order: Number(row.row_order || index + 1),
-          pressure_label: normalizeText(row.pressure_label) || `PRESIÓN DE PRUEBA N°${index + 1}`,
+          pressure_label: normalizeText(row.pressure_label) || (torque ? `PUNTO DE CORTE N°${index + 1}` : `PRESIÓN DE PRUEBA N°${index + 1}`),
           range_value: parseNullableNumber(row.range_value),
           unit: normalizeText(row.unit) || normalizeText(form.measurement_unit) || "PSI",
           acceptance_criteria: normalizeText(row.acceptance_criteria),
@@ -1053,6 +1111,19 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
               <input className={inputClass} value={form.document_type || ""} onChange={(e) => update("document_type", e.target.value)} />
             </Field>
           </div>
+          {torque && (
+            <div className="mt-4 space-y-2">
+              <h4 className="text-sm font-bold">Puntos de referencia Candamio</h4>
+              <p className="text-xs text-slate-600">Elegí un modelo para cargar sus puntos de corte o completá el ensayo manualmente. Las lecturas y los resultados se cargan en cada prueba.</p>
+              <div className="flex flex-wrap gap-2">
+                {candamio.map(item => (
+                  <Button key={item.model} type="button" variant="secondary" onClick={() => applyCandamio(item)}>
+                    {item.model} · {item.points.join(" / ")} kgf·m
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
           {(() => {
             const info = getAutomaticRequirementInfo();
             const messages: string[] = [];
@@ -1098,7 +1169,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
             </Field>
             <Field label={form.template_type === "pressure_head_sensor" ? "Patrón de referencia" : "Patrón aplicado"}>
               <select className={requiredInputClass(selectedPatternId)} value={selectedPatternId} onChange={(e) => setSelectedPatternId(e.target.value)}>
-                {patterns.length === 0 ? <option value="">Sin patrón disponible</option> : null}
+                {patterns.length === 0 ? <option value="">Sin patrón disponible</option> : !selectedPatternId ? <option value="">Seleccioná el patrón aplicado</option> : null}
                 {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} - Serie {p.serial_number}</option>)}
               </select>
             </Field>
@@ -1229,17 +1300,29 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
 
         {form.template_type !== "pressure_head_sensor" && <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-sm font-bold text-slate-900">Registro de ensayo</h3>
+            <h3 className="text-sm font-bold text-slate-900">{torque ? "Ensayo de zafe" : "Registro de ensayo"}</h3>
             <Button type="button" variant="secondary" onClick={addTestRow}>Agregar prueba</Button>
           </div>
+          {torque && <div className="grid items-end gap-4 md:grid-cols-3">
+            <Field label="Resultado del ensayo">
+              <select className={inputClass} value={form.trial_result || ""} onChange={e => {
+                const value = e.target.value;
+                setForm(prev => ({ ...prev, trial_result: value, approved_result: value ? value === "Aprobado" : null }));
+              }}>
+                <option value="">Seleccionar resultado</option>
+                <option>Aprobado</option><option>No aprobado</option>
+              </select>
+            </Field>
+            <p className="text-sm text-slate-600 md:col-span-2">Indicá el torque de cada punto y registrá las lecturas del instrumento separadas con / si hay varias.</p>
+          </div>}
           <p className="text-xs text-slate-500">Las filas sin mediciones ni datos propios se omiten al guardar.</p>
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
             <table className="w-full min-w-[860px] text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="p-3">Presión</th>
-                  <th className="p-3">Patrón</th>
-                  <th className="p-3">Instrumento</th>
+                  <th className="p-3">{torque ? "Punto de ensayo" : "Presión"}</th>
+                  <th className="p-3">{torque ? "Torque de referencia" : "Patrón"}</th>
+                  <th className="p-3">{torque ? "Lecturas del instrumento" : "Instrumento"}</th>
                   <th className="p-3">Resultado</th>
                   <th className="p-3">Observaciones</th>
                 </tr>

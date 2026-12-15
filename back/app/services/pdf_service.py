@@ -148,6 +148,11 @@ def _num_unit(value: Any, unit: Any = None) -> str:
     left = _v(value).strip()
     right = _v(unit).strip()
     if left and right:
+        prefix = left[:-len(right)]
+        if left.casefold().endswith(right.casefold()) and (
+            not prefix or prefix[-1].isdigit() or prefix[-1].isspace() or prefix[-1] in "])"
+        ):
+            return left
         return f"{left} {right}"
     return left or right or "—"
 

@@ -43,6 +43,15 @@ const TEMPLATE_LABELS: Record<string, string> = {
 
 const HYDRAULIC_REQUIRED_TEMPLATES = new Set(["relief_valve_set", "hydrostatic_line"]);
 
+function equipmentRange(value?: string | null, unit?: string | null) {
+  const range = value?.trim() || "—";
+  const suffix = unit?.trim();
+  if (!suffix) return range;
+  const prefix = range.slice(0, -suffix.length);
+  if (range.toLowerCase().endsWith(suffix.toLowerCase()) && (!prefix || /[\d\s\])]/.test(prefix.slice(-1)))) return range;
+  return `${range} ${suffix}`;
+}
+
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   return String(value);
@@ -366,7 +375,7 @@ export function CertificateDetailModal({
                 <Info label="Marca" value={c.brand || "—"} />
                 <Info label="Serie" value={c.serial_number || "—"} />
                 {templateType === "pressure_head_sensor" && <Info label="TAG" value={valueOrDash(c.equipment_tag)} />}
-                <Info label="Rango" value={`${c.range_value || "—"} ${c.unit || ""}`} />
+                <Info label="Rango" value={equipmentRange(c.range_value, c.unit)} />
                 <Info label="Size" value={c.size_value || "—"} />
                 <Info label="Código" value={c.certificate_code || "—"} />
                 <Info label="Rev." value={valueOrDash(c.certificate_revision)} />
@@ -547,9 +556,10 @@ export function CertificateDetailModal({
         mode="edit"
         certificateId={c.id}
         onClose={() => setEditing(false)}
-        onCreated={async () => {
+        onCreated={(saved) => {
+          if (saved) setDetail(saved);
+          else void load();
           setEditing(false);
-          await load();
           onChanged();
         }}
       />

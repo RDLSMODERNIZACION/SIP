@@ -21,7 +21,7 @@ import {
   type CatalogCode,
   type CatalogItem,
 } from "@/src/lib/catalogsApi";
-import type { Client, Equipment, Pattern } from "@/src/types";
+import type { CertificateDetail, Client, Equipment, Pattern } from "@/src/types";
 
 const FIXED_CERTIFICATE_CODE = "CE-SIP-01";
 const FIXED_CERTIFICATE_REVISION = "5";
@@ -382,7 +382,7 @@ export function CertificateFormModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (saved?: CertificateDetail) => void;
   mode?: "create" | "edit";
   certificateId?: string;
 }) {
@@ -958,10 +958,11 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         if ((saved.certificate.range_value || null) !== equipmentRange) {
           throw new Error("El servidor devolvió otro rango. Revisá el rango del equipo antes de cerrar.");
         }
+        onCreated(saved);
       } else {
         await createCertificatePending(payload);
+        onCreated();
       }
-      onCreated();
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : "No se pudo crear el certificado";

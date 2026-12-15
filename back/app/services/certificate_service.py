@@ -305,7 +305,7 @@ def has_relief_test_data(result):
         return "" if raw is None else str(raw).strip().upper()
 
     fields = ("set_pressure_required", "opening_pressure", "reclosing_pressure",
-              "leak_test_pressure", "leak_test_result", "observations", "seal_number")
+              "leak_test_pressure", "leak_test_result", "observations")
     empty = {"", "-", "—", "–"}
     return (
         any(value(field) not in empty for field in fields)

@@ -335,7 +335,12 @@ export function CertificateDetailModal({
             </a>.
           </div>
         ) : null}
-        {loading ? <div className="text-sm text-slate-500">Cargando detalle...</div> : null}
+        {loading && !detail && (
+          <div role="status" className="flex h-[calc(80vh-2.5rem)] items-center justify-center gap-3 text-sm text-slate-600">
+            <span aria-hidden="true" className="h-5 w-5 rounded-full border-2 border-slate-200 border-t-slate-700 motion-safe:animate-spin" />
+            Cargando certificado…
+          </div>
+        )}
 
         <input
           ref={hydraulicInputRef}
@@ -345,8 +350,8 @@ export function CertificateDetailModal({
           onChange={handleHydraulicFileChange}
         />
 
-        <div className="grid gap-5 xl:grid-cols-[1fr_0.82fr]">
-          <div className="space-y-5">
+        {detail && <div className="grid grid-cols-1 gap-5 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="min-w-0 space-y-5">
             <section className="rounded-2xl border border-slate-200 p-5">
               <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div>
@@ -372,11 +377,10 @@ export function CertificateDetailModal({
                 <Info label="Código" value={c.certificate_code || "—"} />
                 <Info label="Rev." value={valueOrDash(c.certificate_revision)} />
                 <Info label="Vigencia formato" value={formatDate((c as any).certificate_validity)} />
-                {detail && <Info label="Orden de compra" value={valueOrDash(c.purchase_order)} />}
+                <Info label="Orden de compra" value={valueOrDash(c.purchase_order)} />
               </div>
             </section>
 
-            {detail ? <>
             {(mdRequired || requiresHydraulicChart || templateType !== "general_pressure") ? (
               <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
                 <h4 className="font-bold text-slate-950">Requisitos técnicos aplicados</h4>
@@ -458,10 +462,9 @@ export function CertificateDetailModal({
                 </table>
               </div>
             </section>}
-            </> : null}
           </div>
 
-          {detail ? <aside className="space-y-5">
+          <aside className="min-w-0 space-y-5">
             <section className="rounded-2xl border border-slate-200 p-5">
               <h4 className="font-bold text-slate-950">Acciones</h4>
               <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -540,8 +543,8 @@ export function CertificateDetailModal({
                 </div>
               </section>
             ) : null}
-          </aside> : null}
-        </div>
+          </aside>
+        </div>}
       </Modal>
 
       <CertificateFormModal

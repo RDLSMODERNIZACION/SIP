@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/src/components/layout/AppShell";
 import { Button } from "@/src/components/ui/Button";
 import { Card, CardContent, CardHeader } from "@/src/components/ui/Card";
@@ -66,21 +66,39 @@ export default function CertificatesView() {
     );
   }
 
-  async function load() {
+  const filters = useRef<{ q?: string; status?: string }>({});
+  const requestId = useRef(0);
+
+  const load = useCallback(async (background = false) => {
+    const id = ++requestId.current;
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       setError(null);
-      setCertificates(await getCertificates({ q: q || undefined, status: status || undefined }));
+      const rows = await getCertificates(filters.current);
+      if (id === requestId.current) setCertificates(rows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudieron cargar certificados");
+      if (id === requestId.current) setError(err instanceof Error ? err.message : "No se pudieron cargar certificados");
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
+  }, []);
+
+  function applyFilters() {
+    filters.current = { q: q || undefined, status: status || undefined };
+    void load();
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+    function refreshOnReturn() {
+      if (document.visibilityState === "visible") void load(true);
+    }
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    return () => {
+      requestId.current += 1;
+      document.removeEventListener("visibilitychange", refreshOnReturn);
+    };
+  }, [load]);
 
   return (
     <AppShell title="Certificados" description="Bandeja de certificados, estados, aprobación y generación de PDF/QR.">
@@ -108,7 +126,7 @@ export default function CertificatesView() {
                 <option value="anulado">Anulado</option>
               </select>
             </Field>
-            <div className="flex items-end"><Button variant="secondary" onClick={load} className="w-full">Filtrar</Button></div>
+            <div className="flex items-end"><Button variant="secondary" onClick={applyFilters} className="w-full">Filtrar</Button></div>
           </div>
 
           {error ? <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div> : null}
@@ -150,8 +168,8 @@ export default function CertificatesView() {
         </CardContent>
       </Card>
 
-      <CertificateDetailModal certificate={selected} open={Boolean(selected)} onClose={() => setSelected(null)} onChanged={load} />
-      <CertificateFormModal open={creating} onClose={() => setCreating(false)} onCreated={load} />
+      <CertificateDetailModal certificate={selected} open={Boolean(selected)} onClose={() => setSelected(null)} onChanged={() => void load(true)} />
+      <CertificateFormModal open={creating} onClose={() => setCreating(false)} onCreated={() => void load(true)} />
     </AppShell>
   );
 }

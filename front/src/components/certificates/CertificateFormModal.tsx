@@ -415,9 +415,13 @@ export function CertificateFormModal({
     }
   }
 
-  async function loadResources() {
+  async function loadResources(isCurrent: () => boolean) {
     setError(null);
-    setLoadingNumber(!isEdit);
+    setLoadingNumber(true);
+    setElements([]);
+    setElementModels([]);
+    setSizes([]);
+    setFrequencies([]);
 
     // Carga catálogos sin romper todo el formulario si algún catálogo opcional
     // todavía no existe en backend/Supabase. Esto evita mostrar "Not Found" arriba.
@@ -439,10 +443,6 @@ export function CertificateFormModal({
       detail,
       catUnits,
       catTestTypes,
-      catElements,
-      catElementModels,
-      catSizes,
-      catFrequencies,
       catPressureRows,
     ] = await Promise.all([
       getCertificateTemplates(),
@@ -453,23 +453,16 @@ export function CertificateFormModal({
       isEdit && certificateId ? getCertificateById(certificateId) : Promise.resolve(null),
       safeCatalog("units"),
       safeCatalog("test-types"),
-      safeCatalog("elements"),
-      safeCatalog("element-models"),
-      safeCatalog("sizes"),
-      safeCatalog("frequencies"),
       safeCatalog("pressure-rows"),
     ]);
 
+    if (!isCurrent()) return;
     setTemplates(tpl);
     setClients(c);
     setEquipment(e);
     setPatterns(p);
     setUnits(catUnits);
     setTestTypes(catTestTypes);
-    setElements(catElements);
-    setElementModels(catElementModels);
-    setSizes(catSizes);
-    setFrequencies(catFrequencies);
     setPressureRows(catPressureRows);
     setSelectedPatternId(p[0]?.id || "");
     setAllowHeaderEdit(false);
@@ -518,15 +511,27 @@ export function CertificateFormModal({
     }
 
     setLoadingNumber(false);
+
+    const suggestions = [
+      ["elements", setElements],
+      ["element-models", setElementModels],
+      ["sizes", setSizes],
+      ["frequencies", setFrequencies],
+    ] as const;
+    for (const [catalog, setItems] of suggestions) {
+      void safeCatalog(catalog).then((items) => {
+        if (isCurrent()) setItems(items);
+      });
+    }
   }
 
   useEffect(() => {
-    if (open) {
-      loadResources().catch((err) => {
-        setLoadingNumber(false);
-        setError(err instanceof Error ? err.message : "Error cargando datos");
-      });
-    }
+    if (!open) return;
+    let current = true;
+    void loadResources(() => current).catch((err) => {
+      if (current) setError(err instanceof Error ? err.message : "Error cargando datos");
+    });
+    return () => { current = false; };
   }, [open, mode, certificateId]);
 
   const filteredEquipment = useMemo(

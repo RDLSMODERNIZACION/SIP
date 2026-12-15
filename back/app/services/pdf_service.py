@@ -634,8 +634,18 @@ def _draw_page_1(c: canvas.Canvas, cert: dict, patterns: list[dict], total_pages
         [_p("Elemento", PB), _p(cert.get("element")), _p("Tipo / Modelo", PB), _p(cert.get("type_model"))],
         [_p("Marca", PB), _p(cert.get("brand")), _p("Serie", PB), _p(cert.get("serial_number"))],
         [_p("Rango", PB), _p(_num_unit(cert.get("range_value"), cert.get("unit"))), _p("Size", PB), _p(cert.get("size_value"))],
-        [_p("Unidad / Equipo", PB), _p(cert.get("asset_unit_code")), _p("Precinto", PB), _p(cert.get("seal_number"))],
     ]
+    unit = [_p("Unidad / Equipo", PB), _p(cert.get("asset_unit_code"))]
+    seal = [_p("Precinto", PB), _p(cert.get("seal_number"))]
+    if cert.get("template_type") == "pressure_head_sensor" and cert.get("equipment_tag"):
+        tag = [_p("TAG", PB), _p(cert["equipment_tag"])]
+        if cert.get("asset_unit_code") and cert.get("seal_number"):
+            rows.append(unit + seal)
+            rows.append(tag + ["", ""])
+        else:
+            rows.append(tag + (unit if cert.get("asset_unit_code") else seal))
+    else:
+        rows.append(unit + seal)
     y -= _table(c, rows, MARGIN_X, y, [30 * mm, 70 * mm, 30 * mm, CONTENT_W - 130 * mm]) + 5.5 * mm
 
     y = _section_title(c, "Fechas, frecuencia y condiciones", y)

@@ -129,6 +129,7 @@ function detailToForm(detail: any): CertificateCreatePayload {
     responsible_name: c.responsible_name || base.responsible_name,
     responsible_license: c.responsible_license || base.responsible_license,
     asset_unit_code: c.asset_unit_code || "",
+    equipment_tag: c.equipment_tag,
     seal_number: c.seal_number || "",
     test_medium: c.test_medium || "",
     ambient_temperature: c.ambient_temperature || base.ambient_temperature,
@@ -914,6 +915,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         responsible_name: normalizeText(form.responsible_name),
         responsible_license: normalizeText(form.responsible_license),
         asset_unit_code: normalizeText(form.asset_unit_code),
+        equipment_tag: form.template_type === "pressure_head_sensor" ? form.equipment_tag?.trim() || null : undefined,
         seal_number: normalizeText(form.seal_number),
         test_medium: normalizeText(form.test_medium),
         ambient_temperature: normalizeText(form.ambient_temperature),
@@ -1145,6 +1147,11 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
               />
             </Field>
             <Field label="Serie"><input className={inputClass} value={form.serial_number || ""} onChange={(e) => update("serial_number", e.target.value)} /></Field>
+            {form.template_type === "pressure_head_sensor" && (
+              <Field label="TAG">
+                <input className={inputClass} value={form.equipment_tag ?? ""} onChange={(e) => update("equipment_tag", e.target.value)} placeholder="Ej. PT-101 o LT-201" />
+              </Field>
+            )}
             <Field label="Rango"><input className={inputClass} value={form.range_value || ""} onChange={(e) => update("range_value", e.target.value)} /></Field>
             <Field label="Unidad rango">
               <CatalogAutocomplete

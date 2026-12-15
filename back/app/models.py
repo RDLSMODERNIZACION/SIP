@@ -202,6 +202,7 @@ class CertificateCreate(BaseModel):
     responsible_name: Optional[str] = None
     responsible_license: Optional[str] = None
     asset_unit_code: Optional[str] = None
+    equipment_tag: Optional[str] = None
     seal_number: Optional[str] = None
     test_medium: Optional[str] = None
     ambient_temperature: Optional[str] = None
@@ -251,6 +252,7 @@ class CertificateUpdate(BaseModel):
     responsible_name: Optional[str] = None
     responsible_license: Optional[str] = None
     asset_unit_code: Optional[str] = None
+    equipment_tag: Optional[str] = None
     seal_number: Optional[str] = None
     test_medium: Optional[str] = None
     ambient_temperature: Optional[str] = None

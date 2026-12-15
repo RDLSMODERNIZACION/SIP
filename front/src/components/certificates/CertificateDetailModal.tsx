@@ -372,6 +372,7 @@ export function CertificateDetailModal({
                 <Info label="Tipo / Modelo" value={c.type_model || "—"} />
                 <Info label="Marca" value={c.brand || "—"} />
                 <Info label="Serie" value={c.serial_number || "—"} />
+                {templateType === "pressure_head_sensor" && <Info label="TAG" value={valueOrDash(c.equipment_tag)} />}
                 <Info label="Rango" value={`${c.range_value || "—"} ${c.unit || ""}`} />
                 <Info label="Size" value={c.size_value || "—"} />
                 <Info label="Código" value={c.certificate_code || "—"} />

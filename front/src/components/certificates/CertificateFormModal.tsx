@@ -186,6 +186,12 @@ const candamio = [
   { model: "9400", points: [40, 60, 80, 100, 120], drive: '1"' },
 ];
 
+function torquePatternId(patterns: Pattern[]) {
+  const matches = patterns.filter(p => p.active && sameText(p.serial_number, "6514") &&
+    sameText(p.name, "Balanza Manométrica TGB"));
+  return matches.length === 1 ? matches[0].id : "";
+}
+
 function torqueRows(points: number[] = []) {
   return [points[points.length - 1] ?? null, ...(points.length ? points : [null])].map((range_value, index) => ({
     row_order: index + 1,
@@ -389,6 +395,7 @@ export function CertificateFormModal({
   const [loadingNumber, setLoadingNumber] = useState(mode === "edit");
   const [error, setError] = useState<string | null>(null);
   const [selectedPatternId, setSelectedPatternId] = useState("");
+  const patternBeforeTorque = useRef("");
   const [currentPatternId, setCurrentPatternId] = useState("");
   const [allowHeaderEdit, setAllowHeaderEdit] = useState(false);
   const [form, setForm] = useState<CertificateCreatePayload>(() => defaultForm());
@@ -702,8 +709,12 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         patch.trial_result = "";
         patch.approved_result = null;
         patch.conclusions = "";
-        if (!isEdit) setSelectedPatternId("");
+        if (!isEdit) {
+          patternBeforeTorque.current = selectedPatternId;
+          setSelectedPatternId(torquePatternId(patterns));
+        }
       } else if (!isEdit) {
+        setSelectedPatternId(patternBeforeTorque.current);
         if (form.element === "TORQUIMETRO DE ZAFE") patch.element = "";
         patch.trial_result = defaults.trial_result;
         patch.approved_result = defaults.approved_result;
@@ -1167,10 +1178,10 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
                 ))}
               </select>
             </Field>
-            <Field label={form.template_type === "pressure_head_sensor" ? "Patrón de referencia" : "Patrón aplicado"}>
+            <Field label={form.template_type === "pressure_head_sensor" || torque ? "Patrón de referencia" : "Patrón aplicado"}>
               <select className={requiredInputClass(selectedPatternId)} value={selectedPatternId} onChange={(e) => setSelectedPatternId(e.target.value)}>
                 {patterns.length === 0 ? <option value="">Sin patrón disponible</option> : !selectedPatternId ? <option value="">Seleccioná el patrón aplicado</option> : null}
-                {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} - Serie {p.serial_number}</option>)}
+                {patterns.map((p) => <option key={p.id} value={p.id}>{p.name} - Serie {p.serial_number}{torque && p.certificate_number ? ` · Cert. ${p.certificate_number}` : ""}</option>)}
               </select>
             </Field>
             {form.template_type === "pressure_head_sensor" && (

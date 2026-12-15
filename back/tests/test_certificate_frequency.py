@@ -89,17 +89,21 @@ class CertificateFrequencyTests(unittest.TestCase):
 
     def test_regenerated_pdf_uses_saved_frequency_and_fresh_url(self):
         cert = {"certificate_number": "SIP 26-999", "test_frequency_months": 6}
-        with tempfile.TemporaryDirectory() as directory, patch.object(
-            pdf_service, "CERT_DIR", Path(directory)
-        ), patch.object(pdf_service, "certificate_detail", return_value={"certificate": cert}), patch.object(
-            pdf_service, "execute"
-        ), patch.object(pdf_service, "_draw_page_1") as draw_page, patch.object(pdf_service, "_draw_page_2"):
+        with patch.object(pdf_service, "certificate_detail", return_value={"certificate": cert}), patch.object(
+            pdf_service, "_store_pdf"
+        ) as store, patch.object(pdf_service, "_draw_page_1") as draw_page, patch.object(pdf_service, "_draw_page_2"):
             first = pdf_service.generate_certificate_pdf(CLIENT_ID, USER)
             second = pdf_service.generate_certificate_pdf(CLIENT_ID, USER)
             self.assertNotEqual(first, second)
             self.assertEqual(first.split("?")[0], second.split("?")[0])
             self.assertEqual(draw_page.call_args.args[1]["test_frequency_months"], 6)
-            self.assertTrue((Path(directory) / "SIP_26-999.pdf").is_file())
+            self.assertEqual(store.call_count, 2)
+            for call, url in zip(store.call_args_list, (first, second)):
+                _, _, filename, saved_url, version, content = call.args
+                self.assertEqual(filename, "SIP_26-999.pdf")
+                self.assertEqual(saved_url, url)
+                self.assertTrue(url.endswith("?v=" + version))
+                self.assertTrue(content.startswith(b"%PDF-"))
 
 
 if __name__ == "__main__":

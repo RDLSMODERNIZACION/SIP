@@ -1,4 +1,9 @@
 from pathlib import Path
+from urllib.parse import quote
+from uuid import UUID
+
+from fastapi.responses import PlainTextResponse, Response
+from .db import fetch_one
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,6 +47,28 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# La versión aleatoria identifica una emisión concreta, incluso tras un despliegue.
+@app.api_route("/static/certificates/{filename}", methods=["GET", "HEAD"], include_in_schema=False)
+def certificate_pdf(filename: str, v: str = ""):
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    try:
+        version = UUID(v)
+    except ValueError:
+        version = None
+    row = fetch_one(
+        """select content from sip_private.certificate_pdfs
+           where version=%s and file_name=%s""", [version, filename]
+    ) if version else None
+    if not row:
+        return PlainTextResponse(
+            "Esta copia del PDF no está disponible. Abrí el certificado en SIP y elegí Generar PDF "
+            "o solicitá una nueva copia al emisor.",
+            status_code=404, headers=headers,
+        )
+    headers["Content-Disposition"] = "inline; filename*=UTF-8''" + quote(filename, safe="")
+    return Response(content=bytes(row["content"]), media_type="application/pdf", headers=headers)
+
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

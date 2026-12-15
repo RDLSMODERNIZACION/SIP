@@ -88,7 +88,8 @@ async function settleCatalogSaves(tasks: Array<Promise<unknown>>) {
   }
 }
 
-function textValue(item: CatalogItem, field: keyof CatalogItem = "name") {
+function textValue(item: CatalogItem | undefined, field: keyof CatalogItem = "name") {
+  if (!item) return "";
   const value = item[field];
   return value === null || value === undefined ? "" : String(value);
 }
@@ -397,7 +398,7 @@ export function CertificateFormModal({
   const [frequencies, setFrequencies] = useState<CatalogItem[]>([]);
   const [pressureRows, setPressureRows] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadingNumber, setLoadingNumber] = useState(false);
+  const [loadingNumber, setLoadingNumber] = useState(mode === "edit");
   const [error, setError] = useState<string | null>(null);
   const [selectedPatternId, setSelectedPatternId] = useState("");
   const [currentPatternId, setCurrentPatternId] = useState("");
@@ -899,8 +900,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
     }
 
     const automaticScale = useAutomaticLoop ? `Lazo 4–20 mA: ${loopQuantity} [${lower};${upper}]` : undefined;
-    const equipmentRange = normalizeText(form.range_value);
-    const followsScale = !equipmentRange || equipmentRange === form.loop_scale;
+    const equipmentRange = form.range_value?.trim() || null;
     const evaluatedRows = useAutomaticLoop ? loopRows.map(calculateLoopRow) : loopRows;
     const finalRows = useAutomaticLoop ? evaluatedRows.slice(-9) : evaluatedRows;
     const allPointsComply = finalRows.every((row) => row.result === "Cumple");
@@ -928,8 +928,8 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         type_model: normalizeText(form.type_model),
         brand: normalizeText(form.brand),
         serial_number: normalizeText(form.serial_number),
-        range_value: automaticScale && followsScale ? automaticScale : equipmentRange,
-        loop_scale: automaticScale,
+        range_value: equipmentRange,
+        loop_scale: automaticScale ?? form.loop_scale,
         sensor_loop_results: useAutomaticLoop ? evaluatedRows : form.sensor_loop_results,
         ...(useAutomaticLoop ? {
           trial_result: anyPointFails ? "No cumple" : allPointsComply ? "Cumple" : "Sin evaluar",
@@ -954,7 +954,10 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       };
       await saveNewCatalogSuggestions(payload);
       if (isEdit && certificateId) {
-        await updateCertificate(certificateId, payload);
+        const saved = await updateCertificate(certificateId, payload);
+        if ((saved.certificate.range_value || null) !== equipmentRange) {
+          throw new Error("El servidor devolvió otro rango. Revisá el rango del equipo antes de cerrar.");
+        }
       } else {
         await createCertificatePending(payload);
       }
@@ -966,6 +969,14 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
     } finally {
       setLoading(false);
     }
+  }
+
+  if (isEdit && loadingNumber) {
+    return (
+      <Modal open={open} title={modalTitle} onClose={onClose} wide>
+        {error ? <p role="alert">{error}</p> : <p role="status">Cargando datos del certificado…</p>}
+      </Modal>
+    );
   }
 
   return (

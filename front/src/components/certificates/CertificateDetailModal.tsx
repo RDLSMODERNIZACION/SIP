@@ -129,12 +129,6 @@ export function CertificateDetailModal({
     return true;
   }
 
-  function buildCertificatePdfFallbackUrl(current?: Certificate | null) {
-    if (!current?.certificate_number) return "";
-    const fileName = `${current.certificate_number.replace(/\s+/g, "_").replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`;
-    return `${API_BASE_URL}/static/certificates/${fileName}`;
-  }
-
   function getCertificatePdfUrl(current?: Certificate | null) {
     const directUrl = normalizeFileUrl(current?.pdf_url || detail?.certificate?.pdf_url);
     if (directUrl) return directUrl;
@@ -145,7 +139,6 @@ export function CertificateDetailModal({
     const fileUrl = normalizeFileUrl(pdfFile?.file_url);
     if (fileUrl) return fileUrl;
 
-    if (current?.status === "approved") return buildCertificatePdfFallbackUrl(current);
     return "";
   }
 
@@ -484,7 +477,7 @@ export function CertificateDetailModal({
                 ) : null}
 
                 {canGenerate ? <Button variant="secondary" disabled={busy || generatingPdf} onClick={handleGeneratePdf}>{generatingPdf ? "Generando PDF..." : "Generar PDF"}</Button> : null}
-                {(c.pdf_url || c.status === "approved") ? (
+                {getCertificatePdfUrl(c) ? (
                   <Button variant="secondary" disabled={busy} onClick={handleOpenPdf}>
                     Ver PDF generado
                   </Button>
@@ -549,6 +542,7 @@ export function CertificateDetailModal({
       </Modal>
 
       <CertificateFormModal
+        key={String(editing)}
         open={editing}
         mode="edit"
         certificateId={c.id}

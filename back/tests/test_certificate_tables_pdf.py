@@ -46,10 +46,11 @@ class CertificateTablesPdfTests(unittest.TestCase):
     def test_pressure_results_remain_and_metrology_is_hidden(self):
         for count in (3, 7, 10, 12):
             with self.subTest(count=count), tempfile.TemporaryDirectory() as tmp:
-                with patch.object(pdf_service, "CERT_DIR", Path(tmp)), patch.object(
+                with patch.object(
                     pdf_service, "certificate_detail", return_value=sample_detail(count=count)
-                ), patch.object(pdf_service, "execute"):
+                ), patch.object(pdf_service, "_store_pdf") as store:
                     pdf_service.generate_certificate_pdf("test", {"id": "test"})
+                    (Path(tmp) / "SIP_TEST.pdf").write_bytes(store.call_args.args[-1])
                 text = subprocess.check_output(["pdftotext", str(Path(tmp) / "SIP_TEST.pdf"), "-"], text=True)
                 for i in range(count):
                     self.assertIn(f"CONTROL-{i + 1}", text)
@@ -69,10 +70,11 @@ class CertificateTablesPdfTests(unittest.TestCase):
                 self.assertIn("EMISIÓN Y CONTROL", pages[-1])
 
     def test_generic_certificate_keeps_two_pages(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(pdf_service, "CERT_DIR", Path(tmp)), patch.object(
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
             pdf_service, "certificate_detail", return_value=sample_detail("general_pressure")
-        ), patch.object(pdf_service, "execute"):
+        ), patch.object(pdf_service, "_store_pdf") as store:
             pdf_service.generate_certificate_pdf("test", {"id": "test"})
+            (Path(tmp) / "SIP_TEST.pdf").write_bytes(store.call_args.args[-1])
             text = subprocess.check_output(["pdftotext", str(Path(tmp) / "SIP_TEST.pdf"), "-"], text=True)
             self.assertEqual(len(text.split("\f")[:-1]), 2)
             self.assertEqual(text.count("CONTROL-1"), 1)

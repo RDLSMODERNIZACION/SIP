@@ -17,14 +17,13 @@ from reportlab.platypus import Paragraph, Table, TableStyle
 
 from ..config import settings
 from .public_validation import public_validation_url
-from ..db import execute
+from ..db import get_conn
+from urllib.parse import quote
 from .certificate_service import certificate_detail
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
-CERT_DIR = STATIC_DIR / "certificates"
 BRANDING_DIR = STATIC_DIR / "branding"
-CERT_DIR.mkdir(parents=True, exist_ok=True)
 BRANDING_DIR.mkdir(parents=True, exist_ok=True)
 
 PAGE_W, PAGE_H = A4
@@ -952,11 +951,10 @@ def generate_certificate_pdf(cert_id: str, user) -> str:
     patterns = detail.get("patterns", []) or []
 
     filename = f"{_safe_filename(cert['certificate_number'])}.pdf"
-    filepath = CERT_DIR / filename
-    # Una URL nueva evita mostrar una copia en caché al regenerar el certificado.
-    public_url = f"{settings.PUBLIC_BASE_URL}/static/certificates/{filename}?v={uuid4().hex}"
-
-    c = canvas.Canvas(str(filepath), pagesize=A4)
+    version = uuid4().hex
+    public_url = f"{settings.PUBLIC_BASE_URL.rstrip('/')}/static/certificates/{quote(filename, safe='')}?v={version}"
+    buffer = BytesIO()
+    c = canvas.Canvas(buffer, pagesize=A4)
     title = _display(cert.get("document_type"), "Certificado técnico")
     c.setTitle(f"{title} {cert.get('certificate_number')}")
     c.setAuthor(settings.COMPANY_NAME)
@@ -984,16 +982,27 @@ def generate_certificate_pdf(cert_id: str, user) -> str:
         _draw_annex_a_page(c, cert, detail)
     c.save()
 
-    execute("update certificates set pdf_url=%s where id=%s returning id", [public_url, cert_id])
-    execute(
-        """
-        insert into certificate_files (certificate_id, file_type, file_name, file_url, storage_path, uploaded_by)
-        values (%s,'pdf',%s,%s,%s,%s)
-        """,
-        [cert_id, filename, public_url, str(filepath), user["id"]],
-    )
-    execute(
-        "select add_certificate_audit(%s,%s,'pdf_generated',%s,null,null)",
-        [cert_id, user["id"], "PDF generado con secciones técnicas según plantilla MD, QR de autenticidad y datos completos del ensayo."],
-    )
+    _store_pdf(cert_id, user["id"], filename, public_url, version, buffer.getvalue())
     return public_url
+
+
+def _store_pdf(cert_id, user_id, filename, public_url, version, content):
+    # El enlace y la copia exacta del PDF se publican en la misma transacción.
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("update certificates set pdf_url=%s where id=%s", [public_url, cert_id])
+            cur.execute(
+                """insert into sip_private.certificate_pdfs
+                   (certificate_id, version, file_name, content) values (%s,%s,%s,%s)""",
+                [cert_id, version, filename, content],
+            )
+            cur.execute(
+                """insert into certificate_files
+                   (certificate_id, file_type, file_name, file_url, storage_path, uploaded_by)
+                   values (%s,'pdf',%s,%s,%s,%s)""",
+                [cert_id, filename, public_url, f"db:certificate_pdfs/{version}", user_id],
+            )
+            cur.execute(
+                "select add_certificate_audit(%s,%s,'pdf_generated',%s,null,null)",
+                [cert_id, user_id, "PDF generado con secciones técnicas según plantilla MD, QR de autenticidad y datos completos del ensayo."],
+            )

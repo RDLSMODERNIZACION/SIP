@@ -72,7 +72,7 @@ export function CertificateDetailModal({
 }) {
   const { hasRole } = useAuth();
   const [detail, setDetail] = useState<DetailAny | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [generatedPdfUrl, setGeneratedPdfUrl] = useState<string | null>(null);
@@ -375,6 +375,7 @@ export function CertificateDetailModal({
               </div>
             </section>
 
+            {detail ? <>
             {(mdRequired || requiresHydraulicChart || templateType !== "general_pressure") ? (
               <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
                 <h4 className="font-bold text-slate-950">Requisitos técnicos aplicados</h4>
@@ -456,9 +457,10 @@ export function CertificateDetailModal({
                 </table>
               </div>
             </section>}
+            </> : null}
           </div>
 
-          <aside className="space-y-5">
+          {detail ? <aside className="space-y-5">
             <section className="rounded-2xl border border-slate-200 p-5">
               <h4 className="font-bold text-slate-950">Acciones</h4>
               <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -537,7 +539,7 @@ export function CertificateDetailModal({
                 </div>
               </section>
             ) : null}
-          </aside>
+          </aside> : null}
         </div>
       </Modal>
 

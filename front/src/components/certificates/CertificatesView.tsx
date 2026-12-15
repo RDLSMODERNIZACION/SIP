@@ -168,7 +168,7 @@ export default function CertificatesView() {
         </CardContent>
       </Card>
 
-      <CertificateDetailModal certificate={selected} open={Boolean(selected)} onClose={() => setSelected(null)} onChanged={() => void load(true)} />
+      <CertificateDetailModal key={selected?.id} certificate={selected} open={Boolean(selected)} onClose={() => setSelected(null)} onChanged={() => void load(true)} />
       <CertificateFormModal open={creating} onClose={() => setCreating(false)} onCreated={() => void load(true)} />
     </AppShell>
   );

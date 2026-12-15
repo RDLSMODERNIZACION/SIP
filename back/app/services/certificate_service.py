@@ -268,34 +268,46 @@ def certificate_detail(cert_id: str, user=None):
     cert = get_certificate_or_404(cert_id)
     if user:
         can_view_certificate(user, cert)
-    rows = fetch_all("select * from certificate_test_rows where certificate_id=%s order by row_order", [cert_id])
-    patterns = fetch_all("select * from certificate_pattern_usage where certificate_id=%s order by created_at", [cert_id])
-    comments = fetch_all(
-        """
-        select cc.*, u.full_name as user_name
-        from certificate_comments cc
-        left join app_users u on u.id = cc.user_id
-        where certificate_id=%s
-        order by cc.created_at desc
-        """,
-        [cert_id],
-    )
-    audit = fetch_all(
-        """
-        select al.*, u.full_name as user_name
-        from certificate_audit_log al
-        left join app_users u on u.id = al.user_id
-        where certificate_id=%s
-        order by al.created_at desc
-        """,
-        [cert_id],
-    )
-    files = fetch_all("select * from certificate_files where certificate_id=%s order by created_at desc", [cert_id])
+    # Enviar las consultas juntas después de verificar el acceso al certificado.
+    with get_conn() as conn:
+        with conn.pipeline():
+            rows_cur = conn.execute("select * from certificate_test_rows where certificate_id=%s order by row_order", [cert_id])
+            patterns_cur = conn.execute("select * from certificate_pattern_usage where certificate_id=%s order by created_at", [cert_id])
+            comments_cur = conn.execute(
+                """
+                select cc.*, u.full_name as user_name
+                from certificate_comments cc
+                left join app_users u on u.id = cc.user_id
+                where certificate_id=%s
+                order by cc.created_at desc
+                """,
+                [cert_id],
+            )
+            audit_cur = conn.execute(
+                """
+                select al.*, u.full_name as user_name
+                from certificate_audit_log al
+                left join app_users u on u.id = al.user_id
+                where certificate_id=%s
+                order by al.created_at desc
+                """,
+                [cert_id],
+            )
+            files_cur = conn.execute("select * from certificate_files where certificate_id=%s order by created_at desc", [cert_id])
+            metrology_results_cur = conn.execute("select * from certificate_metrology_results where certificate_id=%s order by row_order", [cert_id])
+            sensor_loop_results_cur = conn.execute("select * from certificate_sensor_loop_results where certificate_id=%s order by row_order", [cert_id])
+            relief_valve_result_cur = conn.execute("select * from certificate_relief_valve_results where certificate_id=%s", [cert_id])
+            hydrostatic_result_cur = conn.execute("select * from certificate_hydrostatic_results where certificate_id=%s", [cert_id])
+        rows = rows_cur.fetchall()
+        patterns = patterns_cur.fetchall()
+        comments = comments_cur.fetchall()
+        audit = audit_cur.fetchall()
+        files = files_cur.fetchall()
+        metrology_results = metrology_results_cur.fetchall()
+        sensor_loop_results = sensor_loop_results_cur.fetchall()
+        relief_valve_result = relief_valve_result_cur.fetchone()
+        hydrostatic_result = hydrostatic_result_cur.fetchone()
     hydraulic_chart = next((f for f in files if f.get("file_type") == "hydraulic_test_chart"), None)
-    metrology_results = fetch_all("select * from certificate_metrology_results where certificate_id=%s order by row_order", [cert_id])
-    sensor_loop_results = fetch_all("select * from certificate_sensor_loop_results where certificate_id=%s order by row_order", [cert_id])
-    relief_valve_result = fetch_one("select * from certificate_relief_valve_results where certificate_id=%s", [cert_id])
-    hydrostatic_result = fetch_one("select * from certificate_hydrostatic_results where certificate_id=%s", [cert_id])
     return {
         "certificate": cert,
         "test_rows": rows,

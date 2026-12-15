@@ -857,6 +857,29 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
     }));
   }
 
+  function canAddDescent(rows: NonNullable<CertificateCreatePayload["sensor_loop_results"]>) {
+    return Boolean(loopScale) && rows.length === 5 && rows.every((row, i) =>
+      isAutomaticLoopRow(row) && row.pressure_applied != null &&
+      Number(row.pressure_applied) === Number((lower + i * span / 4).toPrecision(12))
+    );
+  }
+
+  function addDescent() {
+    setForm((prev) => {
+      const rows = prev.sensor_loop_results || [];
+      if (!canAddDescent(rows)) return prev;
+      // El punto superior ya está registrado. Solo se copian nominales y tolerancias.
+      const descent = rows.slice(0, -1).reverse().map((row, index) => ({
+        row_order: rows.length + index + 1,
+        pressure_applied: row.pressure_applied,
+        signal_unit: "mA",
+        max_allowed_error: row.max_allowed_error ?? null,
+        observations: "Punto de lazo 4–20 mA",
+      }));
+      return { ...prev, sensor_loop_results: [...rows, ...descent] };
+    });
+  }
+
   function addAfterAdjustmentRows() {
     setForm((prev) => {
       const rows = prev.sensor_loop_results || [];
@@ -1291,6 +1314,7 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
               </Field>
               <Field label="Magnitud"><select className={inputClass} value={loopQuantity} onChange={(e) => setLoopQuantity(e.target.value)}><option>Presión</option><option>Nivel</option></select></Field>
               <button className="rounded-lg border px-3 py-2 text-sm" type="button" disabled={!loopScale || loopRows.some((row) => row.pattern_reading != null || row.measured_signal != null || row.display_reading != null || row.expected_signal != null || row.error_value != null || row.result)} onClick={generateLoopRows}>Generar subida y bajada</button>
+              {canAddDescent(loopRows) && <button className="rounded-lg border px-3 py-2 text-sm" type="button" onClick={addDescent}>Agregar bajada</button>}
               {loopRows.length === 9 && loopRows.every(isAutomaticLoopRow) && <button className="rounded-lg border px-3 py-2 text-sm" type="button" onClick={addAfterAdjustmentRows}>Agregar serie después del ajuste</button>}
             </div>
             <div className="overflow-x-auto rounded-2xl border border-slate-200">

@@ -270,6 +270,31 @@ def list_certificates(user, status=None, client_id=None, q=None):
     return fetch_all(sql, params)
 
 
+def populated_test_rows(rows):
+    """Conserva ceros, mediciones parciales y ensayos con información propia."""
+    def present(value):
+        return value is not None and str(value).strip() not in ("", "-", "—", "–")
+
+    def keep(row):
+        if present(row.get("range_value")) or present(row.get("acceptance_criteria")):
+            return True
+        result = row.get("result")
+        notes = row.get("observations")
+        if not present(result) and not present(notes):
+            return False
+        if (present(result) and str(result).strip().upper() != "POSITIVO") or (
+            present(notes) and str(notes).strip().upper() != "OK"
+        ):
+            return True
+        # Un resultado cualitativo en una prueba personalizada puede ser válido.
+        label = " ".join((row.get("pressure_label") or "").upper().split())
+        return bool(label and not re.fullmatch(
+            r"PRESI[OÓ]N DE (?:TRABAJO|PRUEBA)(?:\s*(?:N[°º.]?\s*)?\d+)?", label
+        ))
+
+    return [row for row in rows if keep(row)]
+
+
 def certificate_detail(cert_id: str, user=None):
     cert = get_certificate_or_404(cert_id)
     if user:
@@ -304,7 +329,7 @@ def certificate_detail(cert_id: str, user=None):
             sensor_loop_results_cur = conn.execute("select * from certificate_sensor_loop_results where certificate_id=%s order by row_order", [cert_id])
             relief_valve_result_cur = conn.execute("select * from certificate_relief_valve_results where certificate_id=%s", [cert_id])
             hydrostatic_result_cur = conn.execute("select * from certificate_hydrostatic_results where certificate_id=%s", [cert_id])
-        rows = rows_cur.fetchall()
+        rows = populated_test_rows(rows_cur.fetchall())
         patterns = patterns_cur.fetchall()
         comments = comments_cur.fetchall()
         audit = audit_cur.fetchall()
@@ -379,7 +404,7 @@ def create_certificate(payload, user):
             cur.execute(sql, [data[c] for c in cols])
             cert_id = cur.fetchone()["id"]
 
-            for row in test_rows:
+            for row in populated_test_rows(test_rows):
                 cur.execute(
                     """
                     insert into certificate_test_rows
@@ -475,7 +500,7 @@ def update_certificate(cert_id: str, payload, user):
 
             if test_rows is not None:
                 cur.execute("delete from certificate_test_rows where certificate_id=%s", [cert_id])
-                for row in test_rows:
+                for row in populated_test_rows(test_rows):
                     cur.execute(
                         """
                         insert into certificate_test_rows

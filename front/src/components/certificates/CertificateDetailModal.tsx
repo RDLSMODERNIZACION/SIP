@@ -52,6 +52,28 @@ function equipmentRange(value?: string | null, unit?: string | null) {
   return `${range} ${suffix}`;
 }
 
+function testRowsCsv(rows: NonNullable<CertificateDetail["test_rows"]>) {
+  function cell(value: unknown) {
+    const text = String(value ?? "").trim();
+    if (/^[+-]?\d+(?:[.,]\d+)?$/.test(text)) return text.replace(".", ",");
+    const safe = /^[=+@-]/.test(text) ? "'" + text : text;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  }
+  return "\uFEFF" + [
+    ["Prueba", "Patrón", "Unidad", "Instrumento", "Resultado", "Observaciones"],
+    ...rows.map((r) => [r.pressure_label, r.range_value, r.unit, r.acceptance_criteria, r.result, r.observations]),
+  ].map((row) => row.map(cell).join(";")).join("\r\n");
+}
+
+function downloadTestRows(number: string, rows: NonNullable<CertificateDetail["test_rows"]>) {
+  const url = URL.createObjectURL(new Blob([testRowsCsv(rows)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = number.replace(/[^A-Za-z0-9_-]/g, "_") + "_ensayo.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   return String(value);
@@ -436,7 +458,14 @@ export function CertificateDetailModal({
             ) : null}
 
             {templateType !== "pressure_head_sensor" && <section className="rounded-2xl border border-slate-200 p-5">
-              <h4 className="font-bold text-slate-950">Registro de ensayo general</h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold text-slate-950">Registro de ensayo general</h4>
+                {detail.test_rows?.length ? (
+                  <Button type="button" variant="secondary" onClick={() => downloadTestRows(c.certificate_number, detail.test_rows || [])}>
+                    Descargar CSV para Excel
+                  </Button>
+                ) : null}
+              </div>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">

@@ -159,7 +159,7 @@ function detailToForm(detail: any): CertificateCreatePayload {
     final_comments: c.final_comments || "",
     is_paid: Boolean(c.is_paid),
     payment_notes: c.payment_notes || null,
-    test_rows: (c.template_type === "pressure_head_sensor" ? detail?.test_rows || [] : detail?.test_rows?.length ? detail.test_rows : base.test_rows).map((row: any, index: number) => ({
+    test_rows: (detail?.test_rows || []).map((row: any, index: number) => ({
       row_order: Number(row.row_order || index + 1),
       pressure_label: row.pressure_label || `PRESIÓN DE PRUEBA N°${index}`,
       range_value: parseNullableNumber(row.range_value),
@@ -213,36 +213,8 @@ function defaultForm(certificateNumber = ""): CertificateCreatePayload {
     approved_result: true,
     is_paid: false,
     test_rows: [
-      { row_order: 1, pressure_label: "PRESIÓN DE TRABAJO", range_value: 185, unit: "PSI" },
-      {
-        row_order: 2,
-        pressure_label: "PRESIÓN DE PRUEBA N°1",
-        range_value: 46,
-        unit: "PSI",
-        acceptance_criteria: "",
-        result: "POSITIVO",
-        observations: "OK",
-      },
-      {
-        row_order: 3,
-        pressure_label: "PRESIÓN DE PRUEBA N°2",
-        range_value: 93,
-        unit: "PSI",
-        acceptance_criteria: "",
-        result: "POSITIVO",
-        observations: "OK",
-      },
-      {
-        row_order: 4,
-        pressure_label: "PRESIÓN DE PRUEBA N°3",
-        range_value: 185,
-        unit: "PSI",
-        acceptance_criteria: "",
-        result: "POSITIVO",
-        observations: "OK",
-      },
-      { row_order: 5, pressure_label: "PRESIÓN DE PRUEBA N°4", range_value: null, unit: "PSI" },
-      { row_order: 6, pressure_label: "PRESIÓN DE PRUEBA N°5", range_value: null, unit: "PSI" },
+      { row_order: 1, pressure_label: "PRESIÓN DE TRABAJO", range_value: null, unit: "PSI" },
+      { row_order: 2, pressure_label: "PRESIÓN DE PRUEBA N°1", range_value: null, unit: "PSI" },
     ],
     pattern_usages: [],
     metrology_results: [],
@@ -472,21 +444,7 @@ export function CertificateFormModal({
 
     const baseForm = defaultForm(next.certificate_number);
     const preferredUnit = textValue(catUnits.find((u) => textValue(u) === "PSI") || catUnits[0]) || baseForm.measurement_unit || "PSI";
-    const defaultRows = catPressureRows.length > 0
-      ? catPressureRows.map((row, index) => {
-          const fallback = baseForm.test_rows?.[index];
-          return {
-            row_order: Number(row.row_order || fallback?.row_order || index + 1),
-            pressure_label: textValue(row) || fallback?.pressure_label || `PRESIÓN DE PRUEBA N°${index}`,
-            range_value: parseNullableNumber(fallback?.range_value),
-            unit: preferredUnit,
-            acceptance_criteria: "",
-            result: fallback?.result || (index === 0 ? undefined : "POSITIVO"),
-            observations: fallback?.observations || (index === 0 ? undefined : "OK"),
-          };
-        })
-      : baseForm.test_rows;
-
+    const defaultRows = baseForm.test_rows?.map((row) => ({ ...row, unit: preferredUnit }));
     setLoopToleranceOverride(null);
     const editForm = isEdit && detail ? detailToForm(detail) : null;
     const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(editForm?.loop_scale || editForm?.range_value || "");
@@ -791,6 +749,19 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       unit: eq.unit || prev.unit,
       size_value: eq.size_value || prev.size_value,
     }));
+  }
+
+  function addTestRow() {
+    setForm((prev) => {
+      const rows = prev.test_rows || [];
+      const last = Math.max(0, ...rows.map((row) => Number(row.pressure_label.match(/(\d+)\s*$/)?.[1] || 0)));
+      return { ...prev, test_rows: [...rows, {
+        row_order: Math.max(0, ...rows.map((row) => row.row_order)) + 1,
+        pressure_label: `PRESIÓN DE PRUEBA N°${last + 1}`,
+        range_value: null,
+        unit: rows[rows.length - 1]?.unit || prev.measurement_unit || prev.unit || "PSI",
+      }] };
+    });
   }
 
   function updateTestRow(index: number, key: string, value: string) {
@@ -1257,7 +1228,11 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         </section>
 
         {form.template_type !== "pressure_head_sensor" && <section className="space-y-4">
-          <h3 className="text-sm font-bold text-slate-900">Registro de ensayo</h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-bold text-slate-900">Registro de ensayo</h3>
+            <Button type="button" variant="secondary" onClick={addTestRow}>Agregar prueba</Button>
+          </div>
+          <p className="text-xs text-slate-500">Las filas sin mediciones ni datos propios se omiten al guardar.</p>
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
             <table className="w-full min-w-[860px] text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">

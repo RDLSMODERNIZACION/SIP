@@ -422,7 +422,7 @@ export function CertificateDetailModal({
             ) : null}
 
             {templateType === "pressure_head_sensor" ? (
-              <SensorLoopSection rows={sensorRows} range={detail?.certificate?.range_value} />
+              <SensorLoopSection rows={sensorRows} range={c.loop_scale || c.range_value} />
             ) : null}
 
             {templateType === "relief_valve_set" ? (

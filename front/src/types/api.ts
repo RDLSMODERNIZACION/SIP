@@ -92,6 +92,7 @@ export type Certificate = {
   certificate_number: string;
   purchase_order?: string | null;
   equipment_tag?: string | null;
+  loop_scale?: string | null;
   certificate_code?: string | null;
   certificate_revision?: string | null;
   certificate_validity?: string | null;

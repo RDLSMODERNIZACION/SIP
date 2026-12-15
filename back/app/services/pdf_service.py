@@ -714,7 +714,7 @@ def _draw_metrology_table(c: canvas.Canvas, rows_data: list[dict], y: float) -> 
 def _draw_sensor_loop_table(c: canvas.Canvas, rows_data: list[dict], y: float, cert: dict | None = None) -> float:
     y = _section_title(c, "Tabla de calibración de lazo eléctrico", y)
     cert = cert or {}
-    configured_range = _v(cert.get("range_value"))
+    configured_range = _v(cert.get("loop_scale") or cert.get("range_value"))
     has_loop_scale = configured_range.startswith("Lazo 4–20 mA:")
     span = 0.0
     if has_loop_scale and configured_range.endswith("]"):

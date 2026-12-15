@@ -16,7 +16,7 @@ CERT_COLUMNS = [
     "certificate_number", "certificate_code", "certificate_revision", "certificate_validity",
     "document_type", "template_type", "md_required", "requires_hydraulic_chart",
     "previous_certificate_id", "reissue_reason", "responsible_name", "responsible_license",
-    "equipment_tag", "asset_unit_code", "seal_number", "test_medium", "ambient_temperature",
+    "equipment_tag", "loop_scale", "asset_unit_code", "seal_number", "test_medium", "ambient_temperature",
     "client_id", "equipment_id", "purchase_order", "calibration_date", "expiration_date",
     "test_frequency_months", "element", "type_model", "brand", "serial_number",
     "range_value", "unit", "size_value", "test_type", "reference_method",
@@ -27,7 +27,7 @@ CERT_COLUMNS = [
 
 def get_certificate_or_404(cert_id: str):
     cert = fetch_one(
-        """select v.*, c.purchase_order, c.equipment_tag
+        """select v.*, c.purchase_order, c.equipment_tag, c.loop_scale
            from v_certificates_status v
            join certificates c on c.id = v.id
            where v.id = %s""",

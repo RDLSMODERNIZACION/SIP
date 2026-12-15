@@ -51,6 +51,7 @@ export type CertificateCreatePayload = {
   responsible_license?: string | null;
   asset_unit_code?: string | null;
   equipment_tag?: string | null;
+  loop_scale?: string | null;
   seal_number?: string | null;
   test_medium?: string | null;
   ambient_temperature?: string | null;

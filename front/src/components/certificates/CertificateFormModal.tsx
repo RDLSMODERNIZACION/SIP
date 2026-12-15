@@ -130,6 +130,7 @@ function detailToForm(detail: any): CertificateCreatePayload {
     responsible_license: c.responsible_license || base.responsible_license,
     asset_unit_code: c.asset_unit_code || "",
     equipment_tag: c.equipment_tag,
+    loop_scale: c.loop_scale,
     seal_number: c.seal_number || "",
     test_medium: c.test_medium || "",
     ambient_temperature: c.ambient_temperature || base.ambient_temperature,
@@ -487,13 +488,14 @@ export function CertificateFormModal({
 
     setLoopToleranceOverride(null);
     const editForm = isEdit && detail ? detailToForm(detail) : null;
-    const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(editForm?.range_value || "");
+    const savedLoop = /^Lazo 4–20 mA: (Presión|Nivel) \[([^;]+);([^\]]+)\]$/.exec(editForm?.loop_scale || editForm?.range_value || "");
     setLoopQuantity(savedLoop?.[1] ?? "Presión");
     setLoopMin(savedLoop?.[2] ?? "");
     setLoopMax(savedLoop?.[3] ?? "");
     if (editForm) {
       setForm({
         ...editForm,
+        loop_scale: savedLoop?.[0],
         measurement_unit: editForm.measurement_unit || preferredUnit,
         unit: editForm.unit || preferredUnit,
       });
@@ -896,6 +898,9 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
       return;
     }
 
+    const automaticScale = useAutomaticLoop ? `Lazo 4–20 mA: ${loopQuantity} [${lower};${upper}]` : undefined;
+    const equipmentRange = normalizeText(form.range_value);
+    const followsScale = !equipmentRange || equipmentRange === form.loop_scale;
     const evaluatedRows = useAutomaticLoop ? loopRows.map(calculateLoopRow) : loopRows;
     const finalRows = useAutomaticLoop ? evaluatedRows.slice(-9) : evaluatedRows;
     const allPointsComply = finalRows.every((row) => row.result === "Cumple");
@@ -923,7 +928,8 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
         type_model: normalizeText(form.type_model),
         brand: normalizeText(form.brand),
         serial_number: normalizeText(form.serial_number),
-        range_value: useAutomaticLoop ? `Lazo 4–20 mA: ${loopQuantity} [${lower};${upper}]` : normalizeText(form.range_value),
+        range_value: automaticScale && followsScale ? automaticScale : equipmentRange,
+        loop_scale: automaticScale,
         sensor_loop_results: useAutomaticLoop ? evaluatedRows : form.sensor_loop_results,
         ...(useAutomaticLoop ? {
           trial_result: anyPointFails ? "No cumple" : allPointsComply ? "Cumple" : "Sin evaluar",
@@ -1152,7 +1158,12 @@ function effectiveRequiresHydraulicChart(templateCode = String(form.template_typ
                 <input className={inputClass} value={form.equipment_tag ?? ""} onChange={(e) => update("equipment_tag", e.target.value)} placeholder="Ej. PT-101 o LT-201" />
               </Field>
             )}
-            <Field label="Rango"><input className={inputClass} value={form.range_value || ""} onChange={(e) => update("range_value", e.target.value)} /></Field>
+            <Field label={form.template_type === "pressure_head_sensor" ? "Rango del equipo" : "Rango"}>
+              <input className={inputClass} value={form.range_value || ""} onChange={(e) => update("range_value", e.target.value)} />
+              {form.template_type === "pressure_head_sensor" && (
+                <span className="text-xs text-slate-500">Para cambiar la escala del lazo, editá los valores a 4 y 20 mA.</span>
+              )}
+            </Field>
             <Field label="Unidad rango">
               <CatalogAutocomplete
                 value={form.unit || ""}
